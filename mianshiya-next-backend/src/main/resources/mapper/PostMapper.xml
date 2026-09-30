@@ -24,13 +24,4 @@
         createTime,updateTime,isDelete
     </sql>
 
-    <select id="listPostAfterWatermark" resultMap="BaseResultMap">
-        select
-        <include refid="Base_Column_List"/>
-        from post
-        where (updateTime &gt; #{wmTime} or (updateTime = #{wmTime} and id &gt; #{wmId}))
-          and updateTime &lt;= DATE_SUB(NOW(), INTERVAL #{lagSeconds} SECOND)
-        order by updateTime, id
-        limit #{limit}
-    </select>
 </mapper>
