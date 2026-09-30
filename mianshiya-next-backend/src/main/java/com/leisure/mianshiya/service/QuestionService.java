@@ -74,4 +74,19 @@ public interface QuestionService extends IService<Question> {
      */
 
     void batchDeleteQuestions(List<Long> questionIdList);
+
+    /**
+     * 读题目详情，优先命中 Redis 缓存
+     *
+     * @param questionId
+     * @return 题目不存在时返回 null
+     */
+    Question getQuestionWithCache(Long questionId);
+
+    /**
+     * 清除题目详情的 Redis 缓存
+     *
+     * @param questionId
+     */
+    void evictQuestionCache(Long questionId);
 }

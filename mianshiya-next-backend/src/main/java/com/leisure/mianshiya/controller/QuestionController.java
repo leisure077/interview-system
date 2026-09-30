@@ -166,8 +166,8 @@ public class QuestionController {
             crawlerDetect(loginUser.getId());
         }
         // 友情提示，对于敏感的内容，可以再打印一些日志，记录用户访问的内容
-        // 查询数据库
-        Question question = questionService.getById(id);
+        // 查询数据库（读多写少，走 Redis 缓存。缓存实体而不是 VO：VO 里的 editAuth 跟登录用户有关，不能跨用户复用）
+        Question question = questionService.getQuestionWithCache(id);
         ThrowUtils.throwIf(question == null, ErrorCode.NOT_FOUND_ERROR);
         // 获取封装类
         return ResultUtils.success(questionService.getQuestionVO(question, request));

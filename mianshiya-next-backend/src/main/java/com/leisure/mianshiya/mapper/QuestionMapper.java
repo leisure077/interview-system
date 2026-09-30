@@ -35,4 +35,11 @@ public interface QuestionMapper extends BaseMapper<Question> {
     @Select("select * from question where id = #{id}")
     Question getQuestionByIdWithDelete(@Param("id") Long id);
 
+    /**
+     * 按 id 升序取一批题目的版本信息（含已删除），对账任务以此为准。
+     * 只取比对用到的字段，避免把 content/answer 大字段整表拉一遍
+     */
+    @Select("select id, updateTime, isDelete from question where id > #{lastId} order by id limit #{limit}")
+    List<Question> listQuestionVersionAfterId(@Param("lastId") long lastId, @Param("limit") int limit);
+
 }

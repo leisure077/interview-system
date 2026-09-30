@@ -65,7 +65,7 @@ MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和�
 | 服务 | 端口 | 用途 |
 | --- | --- | --- |
 | MySQL | 3308 | 业务库 `mianshiya`，含 ES 同步水位线表 |
-| Redis | 6379 | 缓存、Redisson 分布式锁 |
+| Redis | 6379 | 题目详情缓存、签到 BitMap、Redisson 分布式锁 |
 | Elasticsearch | 9200 | 题目检索，索引由应用按 `@Document` 自动创建，自带 IK 中文分词 |
 | RabbitMQ | 5672 / 15672 | 题目变更事件同步 ES，管理台 guest/guest |
 
@@ -100,13 +100,16 @@ npm run dev
 - 跑一次测试即可：`./mvnw test -Dtest=FullSyncQuestionToEsTest`
 - 或者取消 `job/once/FullSyncQuestionToEs.java` 上 `@Component` 的注释，启动后端一次，跑完记得注释回去
 
-同步链路有三条，互为补充：
+同步与一致性链路有四条，互为补充：
 
 | 通道 | 触发方式 | 作用 |
 | --- | --- | --- |
 | 全量 | `FullSyncQuestionToEs` | 首次建索引 / 重建索引 |
-| 事件 | RabbitMQ（写事务提交后投递 questionId） | 实时增量，消费端回查 MySQL 保证拿到最新值 |
+| 事件 | RabbitMQ（写事务提交后投递 questionId） | 实时增量，消费端回查 MySQL 保证拿到最新值；同时清题目详情缓存 |
 | 兜底 | `IncSyncQuestionToEs` 定时任务（`es_sync_watermark` 水位线） | 补丢消息、死信未处理、ES 停机期间的变更 |
+| 对账 | `QuestionReconciliationJob` 定时全量比对 | 以 MySQL 为准修 ES（缺文档 / 版本陈旧 / 多余文档），并清掉比库旧的详情缓存；修复直投同步队列，任务自己不碰 ES |
+
+兜底与对账任务默认注释掉 `@Component`（避免本地跑测试时被调度），需要时取消注释即可开启。
 
 验证：
 

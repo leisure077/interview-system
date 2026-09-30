@@ -19,4 +19,18 @@ public interface RedisConstant {
     static String getUserSignInRedisKey(int year, long userId) {
         return String.format("%s:%s:%S", USER_SIGN_IN_REDIS_KEY_PREFIX, year, userId);
     }
+
+    /**
+     * 题目详情缓存的 Redis key 前缀
+     */
+    String QUESTION_DETAIL_REDIS_KEY_PREFIX = "question:detail";
+
+    /**
+     * 获取题目详情缓存的 Redis Key
+     * @param questionId 题目 id
+     * @return 拼接好的 Redis Key
+     */
+    static String getQuestionDetailRedisKey(long questionId) {
+        return String.format("%s:%s", QUESTION_DETAIL_REDIS_KEY_PREFIX, questionId);
+    }
 }

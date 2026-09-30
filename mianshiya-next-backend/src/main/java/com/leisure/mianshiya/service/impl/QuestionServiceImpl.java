@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.constant.CommonConstant;
+import com.leisure.mianshiya.constant.RedisConstant;
 import com.leisure.mianshiya.exception.ThrowUtils;
 import com.leisure.mianshiya.mapper.QuestionMapper;
 import com.leisure.mianshiya.model.dto.question.QuestionEsDTO;
@@ -29,6 +30,8 @@ import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.search.sort.SortBuilder;
 import org.elasticsearch.search.sort.SortBuilders;
 import org.elasticsearch.search.sort.SortOrder;
+import org.redisson.api.RBucket;
+import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.elasticsearch.core.ElasticsearchRestTemplate;
@@ -44,7 +47,9 @@ import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -67,6 +72,14 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
 
     @Resource
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Resource
+    private RedissonClient redissonClient;
+
+    /**
+     * 题目详情缓存过期时间（分钟），只是兜底，正常失效走写后事件清除
+     */
+    private static final long QUESTION_CACHE_TTL_MINUTES = 10;
 
     /**
      * 校验数据
@@ -390,6 +403,40 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
             ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR, "删除题目题库关联失败");
             applicationEventPublisher.publishEvent(questionId);
         }
+    }
+
+    /**
+     * 读题目详情，优先命中 Redis 缓存
+     *
+     * @param questionId
+     * @return
+     */
+    @Override
+    public Question getQuestionWithCache(Long questionId) {
+        RBucket<Question> bucket = getQuestionCacheBucket(questionId);
+        Question cached = bucket.get();
+        if (cached != null) {
+            return cached;
+        }
+        Question question = this.getById(questionId);
+        if (question != null) {
+            bucket.set(question, QUESTION_CACHE_TTL_MINUTES, TimeUnit.MINUTES);
+        }
+        return question;
+    }
+
+    /**
+     * 清除题目详情的 Redis 缓存
+     *
+     * @param questionId
+     */
+    @Override
+    public void evictQuestionCache(Long questionId) {
+        getQuestionCacheBucket(questionId).delete();
+    }
+
+    private RBucket<Question> getQuestionCacheBucket(Long questionId) {
+        return redissonClient.getBucket(RedisConstant.getQuestionDetailRedisKey(questionId));
     }
 
 }
