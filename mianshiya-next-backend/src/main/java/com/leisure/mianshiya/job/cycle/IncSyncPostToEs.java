@@ -1,21 +1,25 @@
 package com.leisure.mianshiya.job.cycle;
 
+import cn.hutool.core.collection.CollUtil;
 import com.leisure.mianshiya.esdao.PostEsDao;
+import com.leisure.mianshiya.mapper.EsSyncWatermarkMapper;
 import com.leisure.mianshiya.mapper.PostMapper;
 import com.leisure.mianshiya.model.dto.post.PostEsDTO;
+import com.leisure.mianshiya.model.entity.EsSyncWatermark;
 import com.leisure.mianshiya.model.entity.Post;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import javax.annotation.Resource;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
-import javax.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
-import cn.hutool.core.collection.CollUtil;
-import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * 增量同步帖子到 es
+ * 增量同步帖子到 es（水位线驱动）
  *
- 
+ * @TableName es_sync_watermark
  */
 // todo 取消注释开启任务
 //@Component
@@ -28,29 +32,58 @@ public class IncSyncPostToEs {
     @Resource
     private PostEsDao postEsDao;
 
+    @Resource
+    private EsSyncWatermarkMapper esSyncWatermarkMapper;
+
+    /**
+     * 水位线任务名
+     */
+    private static final String JOB_NAME = "incSyncPostToEs";
+
+    /**
+     * 每批同步入 ES 的帖子数
+     */
+    private static final int BATCH_SIZE = 500;
+
+    /**
+     * 只同步 NOW() 之前 5 秒的数据，给长事务留出提交时间，避免其 updateTime 落在水位线之后却被漏掉
+     */
+    private static final long SYNC_LAG_SECONDS = 5;
+
+    /**
+     * 单次调度最多处理的批次，积压数据靠水位线在下一轮续跑，不占死调度线程
+     */
+    private static final int MAX_BATCHES_PER_RUN = 20;
+
     /**
      * 每分钟执行一次
      */
     @Scheduled(fixedRate = 60 * 1000)
     public void run() {
-        // 查询近 5 分钟内的数据
-        Date fiveMinutesAgoDate = new Date(new Date().getTime() - 5 * 60 * 1000L);
-        List<Post> postList = postMapper.listPostWithDelete(fiveMinutesAgoDate);
-        if (CollUtil.isEmpty(postList)) {
-            log.info("no inc post");
-            return;
+        esSyncWatermarkMapper.insertIfAbsent(JOB_NAME, SYNC_LAG_SECONDS);
+        EsSyncWatermark watermark = esSyncWatermarkMapper.selectById(JOB_NAME);
+        Date wmTime = watermark.getWatermarkTime();
+        Long wmId = watermark.getWatermarkId();
+        for (int i = 0; i < MAX_BATCHES_PER_RUN; i++) {
+            List<Post> postList = postMapper.listPostAfterWatermark(wmTime, wmId, SYNC_LAG_SECONDS, BATCH_SIZE);
+            if (CollUtil.isEmpty(postList)) {
+                return;
+            }
+            List<PostEsDTO> postEsDTOList = postList.stream()
+                    .map(PostEsDTO::objToDto)
+                    .collect(Collectors.toList());
+            // 写 ES 失败则异常上抛、水位线不动，下一轮整批重放（ES 按 id 覆盖，重放幂等）
+            postEsDao.saveAll(postEsDTOList);
+            Post last = postList.get(postList.size() - 1);
+            wmTime = last.getUpdateTime();
+            wmId = last.getId();
+            esSyncWatermarkMapper.advanceWatermark(JOB_NAME, wmTime, wmId);
+            log.info("IncSyncPostToEs batch {} synced, total {}, watermark {}_{}",
+                    i + 1, postList.size(), wmTime, wmId);
+            if (postList.size() < BATCH_SIZE) {
+                return;
+            }
         }
-        List<PostEsDTO> postEsDTOList = postList.stream()
-                .map(PostEsDTO::objToDto)
-                .collect(Collectors.toList());
-        final int pageSize = 500;
-        int total = postEsDTOList.size();
-        log.info("IncSyncPostToEs start, total {}", total);
-        for (int i = 0; i < total; i += pageSize) {
-            int end = Math.min(i + pageSize, total);
-            log.info("sync from {} to {}", i, end);
-            postEsDao.saveAll(postEsDTOList.subList(i, end));
-        }
-        log.info("IncSyncPostToEs end, total {}", total);
+        log.warn("IncSyncPostToEs hit max batches {}, backlog will continue next tick", MAX_BATCHES_PER_RUN);
     }
 }

@@ -19,8 +19,8 @@ class PostMapperTest {
     private PostMapper postMapper;
 
     @Test
-    void listPostWithDelete() {
-        List<Post> postList = postMapper.listPostWithDelete(new Date());
+    void listPostAfterWatermark() {
+        List<Post> postList = postMapper.listPostAfterWatermark(new Date(0), 0L, 5, 100);
         Assertions.assertNotNull(postList);
     }
 }

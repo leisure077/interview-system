@@ -2,6 +2,7 @@ package com.leisure.mianshiya.mapper;
 
 import com.leisure.mianshiya.model.entity.Question;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.Date;
@@ -16,9 +17,16 @@ import java.util.List;
 public interface QuestionMapper extends BaseMapper<Question> {
 
     /**
-     * 查询题目列表（包括已被删除的数据）
+     * 按水位线 (updateTime, id) 向后取一批题目（含已删除），上界为 DB NOW() 减去安全延迟
      */
-    @Select("select * from question where updateTime >= #{minUpdateTime}")
-    List<Question> listQuestionWithDelete(Date minUpdateTime);
+    @Select("select * from question " +
+            "where (updateTime > #{wmTime} or (updateTime = #{wmTime} and id > #{wmId})) " +
+            "  and updateTime <= DATE_SUB(NOW(), INTERVAL #{lagSeconds} SECOND) " +
+            "order by updateTime, id " +
+            "limit #{limit}")
+    List<Question> listQuestionAfterWatermark(@Param("wmTime") Date wmTime,
+                                              @Param("wmId") Long wmId,
+                                              @Param("lagSeconds") long lagSeconds,
+                                              @Param("limit") int limit);
 
 }

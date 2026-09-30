@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.leisure.mianshiya.mapper.EsSyncWatermarkMapper">
+
+    <resultMap id="BaseResultMap" type="com.leisure.mianshiya.model.entity.EsSyncWatermark">
+        <id property="jobName" column="jobName" jdbcType="VARCHAR"/>
+        <result property="watermarkTime" column="watermarkTime" jdbcType="TIMESTAMP"/>
+        <result property="watermarkId" column="watermarkId" jdbcType="BIGINT"/>
+        <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+        <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        jobName,watermarkTime,watermarkId,createTime,updateTime
+    </sql>
+
+    <!-- 起点用数据库时间计算，避免应用与数据库时钟不一致导致漏同步 -->
+    <insert id="insertIfAbsent">
+        insert ignore into es_sync_watermark (jobName, watermarkTime, watermarkId)
+        values (#{jobName}, DATE_SUB(NOW(), INTERVAL #{lagSeconds} SECOND), 0)
+    </insert>
+
+    <!-- CAS：水位线只允许单调前移，防止并发写把水位线回退 -->
+    <update id="advanceWatermark">
+        update es_sync_watermark
+        set watermarkTime = #{watermarkTime},
+            watermarkId   = #{watermarkId}
+        where jobName = #{jobName}
+          and (watermarkTime &lt; #{watermarkTime}
+            or (watermarkTime = #{watermarkTime} and watermarkId &lt; #{watermarkId}))
+    </update>
+</mapper>

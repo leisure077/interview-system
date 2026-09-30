@@ -57,7 +57,8 @@ create table if not exists question
     updateTime      datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     isDelete        tinyint  default 0                 not null comment '是否删除',
     index idx_title (title),
-    index idx_userId (userId)
+    index idx_userId (userId),
+    index idx_updateTime (updateTime)
 ) comment '题目' collate = utf8mb4_unicode_ci;
 
 -- 题库题目表（硬删除）
@@ -89,3 +90,13 @@ create table if not exists user_question_practice
     index idx_userId (userId),
     index idx_questionId (questionId)
 ) comment '用户题目练习记录' collate = utf8mb4_unicode_ci;
+
+-- ES 同步水位线表（增量同步任务按 (updateTime, id) 位点续跑，替代固定时间窗口扫表）
+create table if not exists es_sync_watermark
+(
+    jobName       varchar(64)                         not null comment '同步任务名' primary key,
+    watermarkTime datetime default CURRENT_TIMESTAMP  not null comment '已同步到的最大 updateTime',
+    watermarkId   bigint   default 0                  not null comment 'watermarkTime 相同的记录中已同步到的最大 id',
+    createTime    datetime default CURRENT_TIMESTAMP  not null comment '创建时间',
+    updateTime    datetime default CURRENT_TIMESTAMP  not null on update CURRENT_TIMESTAMP comment '更新时间'
+) comment 'ES 同步水位线' collate = utf8mb4_unicode_ci;
