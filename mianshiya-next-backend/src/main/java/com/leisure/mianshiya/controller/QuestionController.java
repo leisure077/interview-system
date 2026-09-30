@@ -30,6 +30,7 @@ import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
 import javax.annotation.Resource;
@@ -51,6 +52,9 @@ public class QuestionController {
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private ApplicationEventPublisher applicationEventPublisher;
 
     // region 增删改查
 
@@ -82,6 +86,7 @@ public class QuestionController {
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         // 返回新写入的数据 id
         long newQuestionId = question.getId();
+        applicationEventPublisher.publishEvent(newQuestionId);
         return ResultUtils.success(newQuestionId);
     }
 
@@ -110,6 +115,7 @@ public class QuestionController {
         // 操作数据库
         boolean result = questionService.removeById(id);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        applicationEventPublisher.publishEvent(id);
         return ResultUtils.success(true);
     }
 
@@ -141,6 +147,7 @@ public class QuestionController {
         // 操作数据库
         boolean result = questionService.updateById(question);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        applicationEventPublisher.publishEvent(question.getId());
         return ResultUtils.success(true);
     }
 
@@ -349,6 +356,7 @@ public class QuestionController {
         // 操作数据库
         boolean result = questionService.updateById(question);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        applicationEventPublisher.publishEvent(question.getId());
         return ResultUtils.success(true);
     }
 

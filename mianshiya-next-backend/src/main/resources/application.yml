@@ -98,6 +98,17 @@ spring:
     port: 6379
     timeout: 5000
 #    password: 123456
+  # RabbitMQ 配置（题目 ES 同步的事件通道）
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        # 手动 ACK：业务处理成功才确认，失败进死信队列，由水位线任务兜底
+        acknowledge-mode: manual
+        prefetch: 10
   # Elasticsearch 配置
   # todo 需替换配置，然后取消注释
   elasticsearch:

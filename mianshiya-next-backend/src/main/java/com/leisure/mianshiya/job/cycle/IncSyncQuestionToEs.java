@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * 增量同步题目到 es（分布式锁 + 水位线驱动）
+ * 题目 ES 同步的兜底通道：MQ 快通道丢消息、消费者进死信未处理时，由本任务按水位线补齐
  *
  * @TableName es_sync_watermark
  */

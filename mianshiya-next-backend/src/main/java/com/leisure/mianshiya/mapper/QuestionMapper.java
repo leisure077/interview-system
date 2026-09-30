@@ -29,4 +29,10 @@ public interface QuestionMapper extends BaseMapper<Question> {
                                               @Param("lagSeconds") long lagSeconds,
                                               @Param("limit") int limit);
 
+    /**
+     * 按 id 查题目，绕过逻辑删除过滤，保证被删题目也能同步 isDelete 到 ES
+     */
+    @Select("select * from question where id = #{id}")
+    Question getQuestionByIdWithDelete(@Param("id") Long id);
+
 }
