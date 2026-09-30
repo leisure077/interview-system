@@ -50,12 +50,12 @@
 
 ## 业务功能
 
-- 提供示例 SQL（用户、帖子、帖子点赞、帖子收藏表）
+- 提供示例 SQL（用户、题库、题目、题库题目关联、用户练习记录、ES 同步水位线表）
 - 用户登录、注册、注销、更新、检索、权限管理
-- 帖子创建、删除、编辑、更新、数据库检索、ES 灵活检索
-- 帖子点赞、取消点赞
-- 帖子收藏、取消收藏、检索已收藏帖子
-- 帖子全量同步 ES、增量同步 ES 定时任务
+- 题目创建、删除、编辑、更新、数据库检索、ES 灵活检索
+- 题库管理、题目练习记录与统计
+- 题目同步：MQ 事件驱动快通道 + 水位线增量同步兜底 + 全量同步
+- 题目批量导入、批量删除
 - 支持微信开放平台登录
 - 支持微信公众号订阅、收发消息、设置菜单
 - 支持分业务的文件上传
@@ -142,20 +142,17 @@ spring:
     password: 123456
 ```
 
-2）复制 `sql/post_es_mapping.json` 文件中的内容，通过调用 Elasticsearch 的接口或者 Kibana Dev Tools 来创建索引（相当于数据库建表）
+2）索引无需手工建表：`QuestionEsDTO` 上的 `@Document(indexName = "question")` 生效，应用启动时 Spring Data ES 会自动创建索引。
 
 ```
-PUT post_v1
-{
- 参数见 sql/post_es_mapping.json 文件
-}
+GET question/_count
 ```
 
-这步不会操作的话需要补充下 Elasticsearch 的知识，或者自行百度一下~
+3）开启同步任务，将数据库的题目同步到 Elasticsearch
 
-3）开启同步任务，将数据库的帖子同步到 Elasticsearch
-
-找到 job 目录下的 `FullSyncPostToEs` 和 `IncSyncPostToEs` 文件，取消掉 `@Component` 注解的注释，再次执行程序即可触发同步：
+- 存量数据：运行 job 目录下的 `FullSyncQuestionToEs`，取消 `@Component` 注解的注释后启动一次即可全量灌入
+- 增量数据：`IncSyncQuestionToEs` 为兜底通道，按 MySQL 中持久化的水位线（`es_sync_watermark` 表）分页补齐，单机靠 Redisson 分布式锁避免多实例重复执行
+- 实时数据：题目的增删改会在事务提交后投递 questionId 到 RabbitMQ，消费者回查 MySQL 最新状态覆盖写 ES；消费失败的消息进入死信队列，不会无限重投
 
 ```java
 // todo 取消注释开启任务
