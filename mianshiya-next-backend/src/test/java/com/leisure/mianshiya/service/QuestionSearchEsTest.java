@@ -39,6 +39,46 @@ public class QuestionSearchEsTest {
         Assertions.assertTrue(titles.stream().anyMatch(title -> title.contains("变量提升")), titles.toString());
     }
 
+    /**
+     * IK 分词后按词召回。装 IK 前中文被切成单字、查询条件用 AND 要求词元同字段命中，
+     * "Spring 事务" 这类跨概念的查询恒为 0 条
+     */
+    @Test
+    void searchTextCombiningWordsStillRecalls() {
+        QuestionQueryRequest request = newRequest();
+        request.setSearchText("Spring 事务");
+        Page<Question> page = questionService.searchFromEs(request);
+        List<String> titles = page.getRecords().stream().map(Question::getTitle).collect(Collectors.toList());
+        Assertions.assertTrue(page.getTotal() > 0, "跨概念关键词应能召回：" + titles);
+        Assertions.assertTrue(titles.stream().anyMatch(title -> title.contains("事务")), titles.toString());
+    }
+
+    /**
+     * 标题命中的权重高于正文命中，排序更相关
+     */
+    @Test
+    void titleHitRanksAboveContentHit() {
+        QuestionQueryRequest request = newRequest();
+        request.setSearchText("React");
+        Page<Question> page = questionService.searchFromEs(request);
+        Assertions.assertTrue(page.getTotal() > 0);
+        Assertions.assertTrue(page.getRecords().get(0).getTitle().contains("React"),
+                page.getRecords().stream().map(Question::getTitle).collect(Collectors.toList()).toString());
+    }
+
+    /**
+     * 罕见词必须收窄结果，不能像单字切分那样把整库捞出来
+     */
+    @Test
+    void rareKeywordNarrowsResult() {
+        QuestionQueryRequest request = newRequest();
+        request.setSearchText("闭包");
+        Page<Question> page = questionService.searchFromEs(request);
+        Assertions.assertTrue(page.getTotal() > 0 && page.getTotal() <= 3,
+                "罕见词应收窄到少数题目："
+                        + page.getRecords().stream().map(Question::getTitle).collect(Collectors.toList()));
+    }
+
     @Test
     void tagFilterIsExactMatch() {
         QuestionQueryRequest request = newRequest();

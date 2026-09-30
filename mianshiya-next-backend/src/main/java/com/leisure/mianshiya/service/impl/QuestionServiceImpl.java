@@ -25,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.index.query.BoolQueryBuilder;
-import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.search.sort.SortBuilder;
 import org.elasticsearch.search.sort.SortBuilders;
@@ -316,14 +315,12 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         }
         // 按关键词检索
         if (StringUtils.isNotBlank(searchText)) {
-            // 没装 IK 分词插件时中文按单字切分，match 默认 OR 会把只含一个字的题目也捞出来，
-            // 改成 AND 要求命中全部词元；标题权重更高
-            boolQueryBuilder.should(QueryBuilders.matchQuery("title", searchText)
-                    .operator(Operator.AND).boost(2f));
-            boolQueryBuilder.should(QueryBuilders.matchQuery("content", searchText)
-                    .operator(Operator.AND));
-            boolQueryBuilder.should(QueryBuilders.matchQuery("answer", searchText)
-                    .operator(Operator.AND));
+            // 任一词条命中即召回，相关度由 BM25 决定（罕见词权重高、"如何""保证"这类常见词权重低），
+            // 命中在标题上的更可信所以加权。这里不能用 operator(AND)：它要求全部词条落在同一个字段里，
+            // "Spring 事务""线程池" 这类查询实测会被压成 0 条。
+            boolQueryBuilder.should(QueryBuilders.matchQuery("title", searchText).boost(2f));
+            boolQueryBuilder.should(QueryBuilders.matchQuery("content", searchText));
+            boolQueryBuilder.should(QueryBuilders.matchQuery("answer", searchText));
             boolQueryBuilder.minimumShouldMatch(1);
         }
         // 单字段检索：数据库路径用的是 like，ES 里等价的是短语匹配（词元必须连续且顺序一致）

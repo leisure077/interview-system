@@ -66,12 +66,13 @@ MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和�
 | --- | --- | --- |
 | MySQL | 3308 | 业务库 `mianshiya`，含 ES 同步水位线表 |
 | Redis | 6379 | 缓存、Redisson 分布式锁 |
-| Elasticsearch | 9200 | 题目检索，索引由应用按 `@Document` 自动创建 |
+| Elasticsearch | 9200 | 题目检索，索引由应用按 `@Document` 自动创建，自带 IK 中文分词 |
 | RabbitMQ | 5672 / 15672 | 题目变更事件同步 ES，管理台 guest/guest |
 
 - 本机已经装了 MySQL(3308) 或 Redis(6379) 会端口冲突，只起缺的服务：`docker compose up -d elasticsearch rabbitmq`
 - 想换端口：`MYSQL_PORT=3307 REDIS_PORT=6380 docker compose up -d`，同时改 application.yml
 - 国内直连 Docker Hub 超时，compose 默认走公共 pull-through 镜像站；网络通畅可切回官方仓库：`DOCKER_MIRROR= docker compose up -d`
+- ES 镜像是在官方 7.17.9 上套一层 `docker/elasticsearch/Dockerfile` 装 IK，首次拉起会先 build。分词器写进索引 mapping，改了必须删索引重灌：`curl -XDELETE localhost:9200/question` 后重跑全量同步
 
 ### 2）启动后端
 

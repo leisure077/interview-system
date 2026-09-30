@@ -31,16 +31,20 @@ public class QuestionEsDTO implements Serializable {
     /**
      * 标题
      */
+    // IK 分词：索引侧 ik_max_word 保召回、查询侧 ik_smart 保精度；analyzer 属于 mapping，改了要删索引重灌
+    @Field(type = FieldType.Text, analyzer = "ik_max_word", searchAnalyzer = "ik_smart")
     private String title;
 
     /**
      * 内容
      */
+    @Field(type = FieldType.Text, analyzer = "ik_max_word", searchAnalyzer = "ik_smart")
     private String content;
 
     /**
      * 答案
      */
+    @Field(type = FieldType.Text, analyzer = "ik_max_word", searchAnalyzer = "ik_smart")
     private String answer;
 
     /**
