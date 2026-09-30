@@ -1,4 +1,6 @@
 -- 丰富题库：为 bank 2-20 每个题库补充 3 道题，共 57 道（id 21-77）
+use mianshiya;
+
 SET NAMES utf8mb4;
 
 INSERT INTO question (id, title, content, tags, answer, priority, answerAnalysis, userId) VALUES

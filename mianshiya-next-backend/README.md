@@ -74,6 +74,9 @@
 
 > 所有需要修改的地方鱼皮都标记了 `todo`，便于大家找到修改的位置~
 
+依赖（MySQL / Redis / Elasticsearch / RabbitMQ）建议直接在仓库根目录 `docker compose up -d` 一键拉起，
+见 [根目录 README 的快速启动](../README.md#快速启动)。下面是不用 Docker 时的手工配置说明。
+
 ### MySQL 数据库
 
 1）修改 `application.yml` 的数据库配置为你自己的：

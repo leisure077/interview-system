@@ -49,6 +49,74 @@
 
 ![](https://pic.yupi.icu/1285/202409291634789.png)
 
+## 快速启动
+
+### 1）一键拉起依赖（MySQL + Redis + Elasticsearch + RabbitMQ）
+
+```bash
+docker compose up -d
+docker compose ps    # 4 个服务都变成 healthy 再继续
+```
+
+MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和示例数据脚本，起来就是 20 个题库、77 道题。
+
+端口与应用配置（`mianshiya-next-backend/src/main/resources/application.yml`）保持一致：
+
+| 服务 | 端口 | 用途 |
+| --- | --- | --- |
+| MySQL | 3308 | 业务库 `mianshiya`，含 ES 同步水位线表 |
+| Redis | 6379 | 缓存、Redisson 分布式锁 |
+| Elasticsearch | 9200 | 题目检索，索引由应用按 `@Document` 自动创建 |
+| RabbitMQ | 5672 / 15672 | 题目变更事件同步 ES，管理台 guest/guest |
+
+- 本机已经装了 MySQL(3308) 或 Redis(6379) 会端口冲突，只起缺的服务：`docker compose up -d elasticsearch rabbitmq`
+- 想换端口：`MYSQL_PORT=3307 REDIS_PORT=6380 docker compose up -d`，同时改 application.yml
+- 国内直连 Docker Hub 超时，compose 默认走公共 pull-through 镜像站；网络通畅可切回官方仓库：`DOCKER_MIRROR= docker compose up -d`
+
+### 2）启动后端
+
+```bash
+cd mianshiya-next-backend
+./mvnw spring-boot:run        # Windows：mvnw.cmd spring-boot:run
+```
+
+接口文档 http://localhost:8101/api/doc.html
+
+### 3）启动前端
+
+```bash
+cd mianshiya-next-frontend
+npm install
+npm run dev
+```
+
+默认 http://localhost:3000（端口被占用时 Next.js 会自动切到 3001，以启动日志为准）
+
+### 4）把存量题目灌进 ES
+
+搜索接口默认走 ES、ES 不可用时自动降级到数据库，所以 ES 里得有数据：
+
+- 跑一次测试即可：`./mvnw test -Dtest=FullSyncQuestionToEsTest`
+- 或者取消 `job/once/FullSyncQuestionToEs.java` 上 `@Component` 的注释，启动后端一次，跑完记得注释回去
+
+同步链路有三条，互为补充：
+
+| 通道 | 触发方式 | 作用 |
+| --- | --- | --- |
+| 全量 | `FullSyncQuestionToEs` | 首次建索引 / 重建索引 |
+| 事件 | RabbitMQ（写事务提交后投递 questionId） | 实时增量，消费端回查 MySQL 保证拿到最新值 |
+| 兜底 | `IncSyncQuestionToEs` 定时任务（`es_sync_watermark` 水位线） | 补丢消息、死信未处理、ES 停机期间的变更 |
+
+验证：
+
+```bash
+curl http://localhost:9200/question/_count        # 应等于题目总数
+curl -s -u guest:guest http://localhost:15672/api/queues/%2F   # 两个同步队列都应无积压
+```
+
+端到端测试：`./mvnw test -Dtest=QuestionSyncMqTest`（覆盖新增、改名、逻辑删除镜像到 ES，以及消息重放不产生额外文档）
+
+
 ## 项目收获
 
 本项目基于主流的前端 Next.js 服务端渲染和后端经典技术栈实现。
@@ -77,6 +145,7 @@
 - Redis 分布式缓存 + Caffeine 本地缓存
 - Redission 分布式锁 + BitMap + BloomFilter
 - ⭐️ Elasticsearch 搜索引擎
+- ⭐️ RabbitMQ 事件驱动数据同步（死信队列 + 水位线定时任务兜底）
 - ⭐️ Druid 数据库连接池 + 并发编程
 - ⭐️ Sa-Token 权限控制
 - ⭐️ HotKey 热点探测

@@ -1,4 +1,6 @@
 -- 补充题目难度(priority: 1简单/2中等/3困难)与答案解析
+use mianshiya;
+
 UPDATE question SET priority = 2, answerAnalysis = '变量提升（Hoisting）是 JS 引擎在编译阶段将 var 和 function 声明提升到函数作用域顶部的机制。注意：只有声明被提升，赋值不会；let/const 存在暂时性死区（TDZ），提升后未初始化前访问会报 ReferenceError。答题时建议区分 var / let / const 三者的行为差异。' WHERE id = 1;
 UPDATE question SET priority = 1, answerAnalysis = 'Flexbox 是一维布局模型，核心是主轴与交叉轴。容器属性（display/flex-direction/justify-content/align-items/flex-wrap）与项目属性（flex-grow/flex-shrink/flex-basis）要分开记忆。经典应用：水平垂直居中、等分栏、圣杯布局。' WHERE id = 2;
 UPDATE question SET priority = 1, answerAnalysis = '语义化指使用含义正确的标签（header/nav/main/article/section/footer）组织页面。价值在于：提升可读性与可维护性、有利于 SEO 抓取、帮助屏幕阅读器等无障碍访问。可结合"移除 CSS 后页面结构依然清晰"来理解。' WHERE id = 3;
