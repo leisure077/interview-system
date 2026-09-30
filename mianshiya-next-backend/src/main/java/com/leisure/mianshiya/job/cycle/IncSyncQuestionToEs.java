@@ -8,16 +8,19 @@ import com.leisure.mianshiya.model.dto.question.QuestionEsDTO;
 import com.leisure.mianshiya.model.entity.EsSyncWatermark;
 import com.leisure.mianshiya.model.entity.Question;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
- * 增量同步题目到 es（水位线驱动）
+ * 增量同步题目到 es（分布式锁 + 水位线驱动）
  *
  * @TableName es_sync_watermark
  */
@@ -35,10 +38,18 @@ public class IncSyncQuestionToEs {
     @Resource
     private EsSyncWatermarkMapper esSyncWatermarkMapper;
 
+    @Resource
+    private RedissonClient redissonClient;
+
     /**
-     * 水位线任务名
+     * 同步任务名，同时作为水位线主键
      */
     private static final String JOB_NAME = "incSyncQuestionToEs";
+
+    /**
+     * 分布式锁 key，多实例部署时同一时刻只有一个实例执行同步
+     */
+    static final String LOCK_KEY = "lock:esSync:" + JOB_NAME;
 
     /**
      * 每批同步入 ES 的题目数
@@ -60,6 +71,30 @@ public class IncSyncQuestionToEs {
      */
     @Scheduled(fixedRate = 60 * 1000)
     public void run() {
+        RLock lock = redissonClient.getLock(LOCK_KEY);
+        boolean acquired;
+        try {
+            // waitTime=0 抢不到立刻返回；不传 leaseTime，由 Redisson 看门狗续期，实例崩溃后锁自动过期
+            acquired = lock.tryLock(0, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        if (!acquired) {
+            log.info("IncSyncQuestionToEs skipped, another instance holds the lock");
+            return;
+        }
+        try {
+            syncFromWatermark();
+        } finally {
+            // 看门狗因 Redis 抖动未能续期时锁可能已失效，此时 unlock 会抛 IllegalMonitorStateException
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        }
+    }
+
+    private void syncFromWatermark() {
         esSyncWatermarkMapper.insertIfAbsent(JOB_NAME, SYNC_LAG_SECONDS);
         EsSyncWatermark watermark = esSyncWatermarkMapper.selectById(JOB_NAME);
         Date wmTime = watermark.getWatermarkTime();
