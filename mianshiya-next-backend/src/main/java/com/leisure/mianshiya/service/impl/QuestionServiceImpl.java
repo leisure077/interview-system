@@ -25,6 +25,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.elasticsearch.index.query.BoolQueryBuilder;
+import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.search.sort.SortBuilder;
 import org.elasticsearch.search.sort.SortBuilders;
@@ -231,16 +232,8 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         // 根据题库查询题目列表接口
         Long questionBankId = questionQueryRequest.getQuestionBankId();
         if (questionBankId != null) {
-            // 查询题库内的题目 id
-            LambdaQueryWrapper<QuestionBankQuestion> lambdaQueryWrapper = Wrappers.lambdaQuery(QuestionBankQuestion.class)
-                    .select(QuestionBankQuestion::getQuestionId)
-                    .eq(QuestionBankQuestion::getQuestionBankId, questionBankId);
-            List<QuestionBankQuestion> questionList = questionBankQuestionService.list(lambdaQueryWrapper);
-            if (CollUtil.isNotEmpty(questionList)) {
-                // 取出题目 id 集合
-                Set<Long> questionIdSet = questionList.stream()
-                        .map(QuestionBankQuestion::getQuestionId)
-                        .collect(Collectors.toSet());
+            Set<Long> questionIdSet = listQuestionIdSetByBankId(questionBankId);
+            if (CollUtil.isNotEmpty(questionIdSet)) {
                 // 复用原有题目表的查询条件
                 queryWrapper.in("id", questionIdSet);
             } else {
@@ -251,6 +244,21 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         // 查询数据库
         Page<Question> questionPage = this.page(new Page<>(current, size), queryWrapper);
         return questionPage;
+    }
+
+    /**
+     * 查询题库内的题目 id 集合
+     *
+     * @param questionBankId
+     * @return
+     */
+    private Set<Long> listQuestionIdSetByBankId(long questionBankId) {
+        LambdaQueryWrapper<QuestionBankQuestion> lambdaQueryWrapper = Wrappers.lambdaQuery(QuestionBankQuestion.class)
+                .select(QuestionBankQuestion::getQuestionId)
+                .eq(QuestionBankQuestion::getQuestionBankId, questionBankId);
+        return questionBankQuestionService.list(lambdaQueryWrapper).stream()
+                .map(QuestionBankQuestion::getQuestionId)
+                .collect(Collectors.toSet());
     }
 
     /**
@@ -268,6 +276,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         List<String> tags = questionQueryRequest.getTags();
         Long questionBankId = questionQueryRequest.getQuestionBankId();
         Long userId = questionQueryRequest.getUserId();
+        Integer priority = questionQueryRequest.getPriority();
         // 注意，ES 的起始页为 0
         int current = questionQueryRequest.getCurrent() - 1;
         int pageSize = questionQueryRequest.getPageSize();
@@ -287,28 +296,57 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         if (userId != null) {
             boolQueryBuilder.filter(QueryBuilders.termQuery("userId", userId));
         }
-        if (questionBankId != null) {
-            boolQueryBuilder.filter(QueryBuilders.termQuery("questionBankId", questionBankId));
+        if (priority != null) {
+            boolQueryBuilder.filter(QueryBuilders.termQuery("priority", priority));
         }
-        // 必须包含所有标签
+        // ES 文档里没有题库关系（多对多），先用关系表换出题目 id 再 terms 过滤
+        if (questionBankId != null) {
+            Set<Long> questionIdSet = listQuestionIdSetByBankId(questionBankId);
+            if (CollUtil.isEmpty(questionIdSet)) {
+                return new Page<>(questionQueryRequest.getCurrent(), pageSize, 0);
+            }
+            boolQueryBuilder.filter(QueryBuilders.termsQuery("id", questionIdSet));
+        }
+        // 必须包含所有标签。tags 是 text 类型，term 查的是分词后的词元（会被小写化），
+        // 必须用 .keyword 子字段做精确匹配
         if (CollUtil.isNotEmpty(tags)) {
             for (String tag : tags) {
-                boolQueryBuilder.filter(QueryBuilders.termQuery("tags", tag));
+                boolQueryBuilder.filter(QueryBuilders.termQuery("tags.keyword", tag));
             }
         }
         // 按关键词检索
         if (StringUtils.isNotBlank(searchText)) {
-            // title = '' or content = '' or answer = ''
-            boolQueryBuilder.should(QueryBuilders.matchQuery("title", searchText));
-            boolQueryBuilder.should(QueryBuilders.matchQuery("content", searchText));
-            boolQueryBuilder.should(QueryBuilders.matchQuery("answer", searchText));
+            // 没装 IK 分词插件时中文按单字切分，match 默认 OR 会把只含一个字的题目也捞出来，
+            // 改成 AND 要求命中全部词元；标题权重更高
+            boolQueryBuilder.should(QueryBuilders.matchQuery("title", searchText)
+                    .operator(Operator.AND).boost(2f));
+            boolQueryBuilder.should(QueryBuilders.matchQuery("content", searchText)
+                    .operator(Operator.AND));
+            boolQueryBuilder.should(QueryBuilders.matchQuery("answer", searchText)
+                    .operator(Operator.AND));
             boolQueryBuilder.minimumShouldMatch(1);
         }
-        // 排序
-        SortBuilder<?> sortBuilder = SortBuilders.scoreSort();
+        // 单字段检索：数据库路径用的是 like，ES 里等价的是短语匹配（词元必须连续且顺序一致）
+        String title = questionQueryRequest.getTitle();
+        String content = questionQueryRequest.getContent();
+        String answer = questionQueryRequest.getAnswer();
+        if (StringUtils.isNotBlank(title)) {
+            boolQueryBuilder.must(QueryBuilders.matchPhraseQuery("title", title).boost(2f));
+        }
+        if (StringUtils.isNotBlank(content)) {
+            boolQueryBuilder.must(QueryBuilders.matchPhraseQuery("content", content));
+        }
+        if (StringUtils.isNotBlank(answer)) {
+            boolQueryBuilder.must(QueryBuilders.matchPhraseQuery("answer", answer));
+        }
+        // 排序：显式传了排序字段就按字段排，否则先按相关度、同分再按创建时间倒序
+        List<SortBuilder<?>> sortBuilders = new ArrayList<>();
         if (StringUtils.isNotBlank(sortField)) {
-            sortBuilder = SortBuilders.fieldSort(sortField);
-            sortBuilder.order(CommonConstant.SORT_ORDER_ASC.equals(sortOrder) ? SortOrder.ASC : SortOrder.DESC);
+            sortBuilders.add(SortBuilders.fieldSort(sortField)
+                    .order(CommonConstant.SORT_ORDER_ASC.equals(sortOrder) ? SortOrder.ASC : SortOrder.DESC));
+        } else {
+            sortBuilders.add(SortBuilders.scoreSort().order(SortOrder.DESC));
+            sortBuilders.add(SortBuilders.fieldSort("createTime").order(SortOrder.DESC));
         }
         // 分页
         PageRequest pageRequest = PageRequest.of(current, pageSize);
@@ -316,11 +354,13 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         NativeSearchQuery searchQuery = new NativeSearchQueryBuilder()
                 .withQuery(boolQueryBuilder)
                 .withPageable(pageRequest)
-                .withSorts(sortBuilder)
+                .withSorts(sortBuilders)
                 .build();
         SearchHits<QuestionEsDTO> searchHits = elasticsearchRestTemplate.search(searchQuery, QuestionEsDTO.class);
         // 复用 MySQL / MyBatis Plus 的分页对象，封装返回结果
         Page<Question> page = new Page<>();
+        page.setCurrent(questionQueryRequest.getCurrent());
+        page.setSize(pageSize);
         page.setTotal(searchHits.getTotalHits());
         List<Question> resourceList = new ArrayList<>();
         if (searchHits.hasSearchHits()) {

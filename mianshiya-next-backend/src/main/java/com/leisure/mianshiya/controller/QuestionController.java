@@ -368,11 +368,15 @@ public class QuestionController {
         long size = questionQueryRequest.getPageSize();
         // 限制爬虫
         ThrowUtils.throwIf(size > 200, ErrorCode.PARAMS_ERROR);
-        // todo 取消注释开启 ES（须先配置 ES）
-        // 查询 ES
-        // Page<Question> questionPage = questionService.searchFromEs(questionQueryRequest);
-        // 查询数据库（作为没有 ES 的降级方案）
-        Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
+        Page<Question> questionPage;
+        try {
+            // 检索走 ES：分词匹配标题/内容/答案，按相关度排序
+            questionPage = questionService.searchFromEs(questionQueryRequest);
+        } catch (Exception e) {
+            // ES 不可用时降级为数据库 like 查询，牺牲检索质量但保证接口可用
+            log.error("searchFromEs failed, fallback to mysql", e);
+            questionPage = questionService.listQuestionByPage(questionQueryRequest);
+        }
         return ResultUtils.success(questionService.getQuestionVOPage(questionPage, request));
     }
 
