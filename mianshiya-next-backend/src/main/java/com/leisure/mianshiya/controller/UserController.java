@@ -2,7 +2,6 @@ package com.leisure.mianshiya.controller;
 
 import cn.dev33.satoken.annotation.SaCheckRole;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.leisure.mianshiya.annotation.AuthCheck;
 import com.leisure.mianshiya.common.BaseResponse;
 import com.leisure.mianshiya.common.DeleteRequest;
 import com.leisure.mianshiya.common.ErrorCode;

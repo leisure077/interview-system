@@ -10,7 +10,6 @@ import com.alibaba.csp.sentinel.Tracer;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.leisure.mianshiya.annotation.AuthCheck;
 import com.leisure.mianshiya.common.BaseResponse;
 import com.leisure.mianshiya.common.DeleteRequest;
 import com.leisure.mianshiya.common.ErrorCode;

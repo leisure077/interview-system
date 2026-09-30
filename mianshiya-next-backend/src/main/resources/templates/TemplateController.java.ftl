@@ -1,7 +1,7 @@
 package ${packageName}.controller;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import ${packageName}.annotation.AuthCheck;
 import ${packageName}.common.BaseResponse;
 import ${packageName}.common.DeleteRequest;
 import ${packageName}.common.ErrorCode;
@@ -103,7 +103,7 @@ public class ${upperDataKey}Controller {
      * @return
      */
     @PostMapping("/update")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> update${upperDataKey}(@RequestBody ${upperDataKey}UpdateRequest ${dataKey}UpdateRequest) {
         if (${dataKey}UpdateRequest == null || ${dataKey}UpdateRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);

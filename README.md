@@ -129,7 +129,7 @@ curl -s -u guest:guest http://localhost:15672/api/queues/%2F   # 两个同步队
 
 - 如何拆解复杂业务，从 0 开始设计实现系统？
 - 如何快速构建 Next.js 服务端渲染网站和后端项目？
-- 如何结合 Redis + Caffeine + Hotkey 构建高性能实时缓存？
+- 如何用事件驱动 + 水位线兜底 + 定时对账，保证 MySQL / Redis / ES 多存储一致？
 - 如何利用 Elasticsearch 实现灵活高效的内容搜索？
 - 如何巧用 Redisson 高级数据结构，实现高性能的接口？
 - 如何实现流量控制和动态 IP 黑白名单，增强网站安全性？
@@ -146,16 +146,24 @@ curl -s -u guest:guest http://localhost:15672/api/queues/%2F   # 两个同步队
 
 - Java Spring Boot 框架 + Maven 多模块构建
 - MySQL 数据库 + MyBatis-Plus 框架 + MyBatis X
-- Redis 分布式缓存 + Caffeine 本地缓存
+- Redis 分布式缓存（Redisson）
 - Redission 分布式锁 + BitMap + BloomFilter
-- ⭐️ Elasticsearch 搜索引擎
+- ⭐️ Elasticsearch 搜索引擎（IK 中文分词）
 - ⭐️ RabbitMQ 事件驱动数据同步（死信队列 + 水位线定时任务兜底）
 - ⭐️ Druid 数据库连接池 + 并发编程
-- ⭐️ Sa-Token 权限控制
-- ⭐️ HotKey 热点探测
-- ⭐️ Sentinel 流量控制
-- ⭐️ Nacos 配置中心
-- ⭐️ 多角度项目优化：性能、安全性、可用性
+- ⭐️ Sa-Token 权限控制（同端登录互斥 + 设备识别）
+- ⭐️ Sentinel 流量控制（热点参数限流 + 熔断降级，规则文件持久化）
+- ⭐️ Redis + Lua 分级反爬虫
+
+### 能力开关
+
+以下能力代码已就绪，但依赖额外中间件，默认关闭（注释掉 `@Component` / `@Configuration`），本地无中间件时应用会启动失败：
+
+| 能力 | 需要补的中间件 | 打开位置 |
+| --- | --- | --- |
+| ES 兜底同步 / 三端对账定时任务 | 无（仅需避免测试期被调度） | `job/cycle/IncSyncQuestionToEs`、`job/cycle/QuestionReconciliationJob` |
+| JD HotKey 热点探测 | etcd + hotkey-worker | `config/HotKeyConfig`、`QuestionBankController.getQuestionBankVOById` |
+| Nacos 动态 IP 黑名单 | Nacos Server | `blackfilter/NacosListener` |
 
 
 
