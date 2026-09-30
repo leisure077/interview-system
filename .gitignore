@@ -142,3 +142,31 @@ fabric.properties
 # Android studio 3.1+ serialized cache file
 .idea/caches/build_file_checksums.ser
 
+
+### Node / Next.js (mianshiya-next-frontend) ###
+node_modules/
+.next/
+out/
+coverage/
+npm-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+### 本地环境变量（含密钥，禁止提交） ###
+.env
+.env.local
+.env.*.local
+
+### 操作系统 ###
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+### 编辑器/工具临时文件 ###
+*.swp
+*.bak
+*.tmp
+.DS_Store
+
+### AI 生成图片中间产物 ###
+vibe_images/
