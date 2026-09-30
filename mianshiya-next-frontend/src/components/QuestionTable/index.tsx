@@ -54,7 +54,8 @@ const QuestionTable: React.FC<Props> = (props) => {
     },
     {
       title: "标签",
-      dataIndex: "tagList",
+      // 搜索表单的字段名取自 dataIndex，必须和后端 QuestionQueryRequest.tags 一致
+      dataIndex: "tags",
       valueType: "select",
       fieldProps: {
         mode: "tags",
