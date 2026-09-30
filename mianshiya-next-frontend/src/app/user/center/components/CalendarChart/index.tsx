@@ -3,6 +3,7 @@ import ReactECharts from "echarts-for-react";
 import dayjs from "dayjs";
 import { message } from "antd";
 import { getUserSignInRecordUsingGet } from "@/api/userController";
+import { getErrorMessage } from "@/utils/error";
 import "./index.css";
 
 interface Props {}
@@ -26,9 +27,9 @@ const CalendarChart = (props: Props) => {
       const res = await getUserSignInRecordUsingGet({
         year,
       });
-      setDataList(res.data);
+      setDataList(res.data ?? []);
     } catch (e) {
-      message.error("获取刷题签到记录失败，" + e.message);
+      message.error("获取刷题签到记录失败，" + getErrorMessage(e));
     }
   };
 
@@ -43,7 +44,6 @@ const CalendarChart = (props: Props) => {
     const dateStr = dayjs(`${year}-01-01`)
       .add(dayOfYear - 1, "day")
       .format("YYYY-MM-DD");
-    console.log(dateStr);
     return [dateStr, 1];
   });
 

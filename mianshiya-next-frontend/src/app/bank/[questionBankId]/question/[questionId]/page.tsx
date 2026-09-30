@@ -1,11 +1,12 @@
 "use server";
-import { Flex, Menu, message } from "antd";
+import { Flex, Menu } from "antd";
 import { getQuestionBankVoByIdUsingGet } from "@/api/questionBankController";
 import Title from "antd/es/typography/Title";
 import { getQuestionVoByIdUsingGet } from "@/api/questionController";
 import Sider from "antd/es/layout/Sider";
 import { Content } from "antd/es/layout/layout";
 import QuestionCard from "@/components/QuestionCard";
+import PracticeControls from "@/components/PracticeControls";
 import Link from "next/link";
 import "./index.css";
 
@@ -13,7 +14,11 @@ import "./index.css";
  * 题库题目详情页
  * @constructor
  */
-export default async function BankQuestionPage({ params }) {
+export default async function BankQuestionPage({
+  params,
+}: {
+  params: { questionBankId: number; questionId: number };
+}) {
   const { questionBankId, questionId } = params;
 
   // 获取题库详情
@@ -27,7 +32,7 @@ export default async function BankQuestionPage({ params }) {
     });
     bank = res.data;
   } catch (e) {
-    console.error("获取题库列表失败，" + e.message);
+    console.error("获取题库列表失败", e);
   }
   // 错误处理
   if (!bank) {
@@ -42,7 +47,7 @@ export default async function BankQuestionPage({ params }) {
     });
     question = res.data;
   } catch (e) {
-    console.error("获取题目详情失败，" + e.message);
+    console.error("获取题目详情失败", e);
   }
   // 错误处理
   if (!question) {
@@ -55,7 +60,7 @@ export default async function BankQuestionPage({ params }) {
       label: (
         <Link href={`/bank/${questionBankId}/question/${q.id}`}>{q.title}</Link>
       ),
-      key: q.id,
+      key: String(q.id),
     };
   });
 
@@ -66,10 +71,11 @@ export default async function BankQuestionPage({ params }) {
           <Title level={4} style={{ padding: "0 20px" }}>
             {bank.title}
           </Title>
-          <Menu items={questionMenuItemList} selectedKeys={[question.id]} />
+          <Menu items={questionMenuItemList} selectedKeys={[String(question.id)]} />
         </Sider>
         <Content>
           <QuestionCard question={question} />
+          <PracticeControls questionId={questionId} />
         </Content>
       </Flex>
     </div>

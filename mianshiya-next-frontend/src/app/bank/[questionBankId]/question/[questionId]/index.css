@@ -1,3 +1,9 @@
-#bankQuestionPage {
-    width: 100%;
+#bankQuestionPage { width: 100%; }
+#bankQuestionPage .ant-layout-sider { border: 1px solid #dedfd9; border-radius: 14px; background: #fafaf7 !important; }
+#bankQuestionPage .ant-menu { border-inline-end: 0; background: transparent; }
+#bankQuestionPage .ant-layout-content { min-width: 0; }
+
+@media (max-width: 768px) {
+  #bankQuestionPage > .ant-flex { flex-direction: column; }
+  #bankQuestionPage .ant-layout-sider { width: 100% !important; max-width: 100% !important; flex: auto !important; }
 }

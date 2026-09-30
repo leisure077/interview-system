@@ -1,2 +1,8 @@
-.question-table {
-}
+.question-table { overflow: hidden; border: 1px solid #dedfd9; border-radius: 16px; background: #fafaf7; }
+.question-table .ant-pro-table-search { margin: 0; padding: 22px; border-bottom: 1px solid #e1e2dd; border-radius: 0; background: #f2f3ef; }
+.question-table .ant-pro-card { border-radius: 0; background: transparent; box-shadow: none; }
+.question-table .ant-pro-table-list-toolbar-container { padding: 12px 22px; }
+.question-table .ant-table { background: transparent; }
+.question-table .ant-table-thead > tr > th { color: #6d746f; font-size: 12px; font-weight: 600; background: #f6f6f2; }
+.question-table .ant-table-tbody > tr > td { padding-block: 17px; border-bottom-color: #e5e6e1; }
+.question-table .ant-pagination { margin: 20px 22px; }

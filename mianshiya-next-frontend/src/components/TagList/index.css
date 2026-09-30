@@ -1,3 +1,11 @@
-.tag-list {
-
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-list .ant-tag {
+  margin: 0;
+  padding: 1px 8px;
+  color: #647068;
+  font-size: 11px;
+  line-height: 20px;
+  border-color: #daddd8;
+  border-radius: 999px;
+  background: #f1f2ee;
 }

@@ -12,21 +12,10 @@ const SearchInput = (props: Props) => {
   const router = useRouter();
 
   return (
-    <div
-      className="search-input"
-      aria-hidden
-      style={{
-        display: "flex",
-        alignItems: "center",
-        marginInlineEnd: 24,
-      }}
-    >
+    <div className="search-input">
       <Input.Search
-        style={{
-          borderRadius: 4,
-          marginInlineEnd: 12,
-        }}
-        placeholder="搜索题目"
+        placeholder="搜索知识点"
+        aria-label="搜索题目"
         onSearch={(value) => {
           router.push(`/questions?q=${value}`);
         }}

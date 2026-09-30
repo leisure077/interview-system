@@ -1,5 +1,5 @@
 "use server";
-import { Avatar, Button, Card, message } from "antd";
+import { Avatar, Button, Card } from "antd";
 import { getQuestionBankVoByIdUsingGet } from "@/api/questionBankController";
 import Meta from "antd/es/card/Meta";
 import Paragraph from "antd/es/typography/Paragraph";
@@ -11,7 +11,11 @@ import "./index.css";
  * 题库详情页
  * @constructor
  */
-export default async function BankPage({ params }) {
+export default async function BankPage({
+  params,
+}: {
+  params: { questionBankId: number };
+}) {
   const { questionBankId } = params;
   let bank = undefined;
 
@@ -24,7 +28,7 @@ export default async function BankPage({ params }) {
     });
     bank = res.data;
   } catch (e) {
-    console.error("获取题库详情失败，" + e.message);
+    console.error("获取题库详情失败", e);
   }
 
   // 错误处理

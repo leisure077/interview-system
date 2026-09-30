@@ -6,7 +6,7 @@ import ACCESS_ENUM from "@/access/accessEnum";
 export const menus = [
   {
     path: "/",
-    name: "主页",
+    name: "概览",
   },
   {
     path: "/banks",
@@ -15,11 +15,6 @@ export const menus = [
   {
     path: "/questions",
     name: "题目",
-  },
-  {
-    name: "面试鸭",
-    path: "https://mianshiya.com",
-    target: "_blank",
   },
   {
     path: "/admin",

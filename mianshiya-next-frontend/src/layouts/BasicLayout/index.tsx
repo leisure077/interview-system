@@ -1,9 +1,9 @@
 "use client";
-import { GithubFilled, LogoutOutlined, UserOutlined } from "@ant-design/icons";
+import { CodeOutlined, GithubOutlined, LogoutOutlined, UserOutlined } from "@ant-design/icons";
 import { ProLayout } from "@ant-design/pro-components";
 import { Dropdown, message } from "antd";
+import ConfigProvider from "antd/es/config-provider";
 import React from "react";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import GlobalFooter from "@/components/GlobalFooter";
@@ -15,6 +15,7 @@ import { userLogoutUsingPost } from "@/api/userController";
 import { setLoginUser } from "@/stores/loginUser";
 import { DEFAULT_USER } from "@/constants/user";
 import SearchInput from "@/layouts/BasicLayout/components/SearchInput";
+import { getErrorMessage } from "@/utils/error";
 import "./index.css";
 
 interface Props {
@@ -43,36 +44,43 @@ export default function BasicLayout({ children }: Props) {
       dispatch(setLoginUser(DEFAULT_USER));
       router.push("/user/login");
     } catch (e) {
-      message.error("操作失败，" + e.message);
+      message.error("操作失败，" + getErrorMessage(e));
     }
   };
 
   return (
-    <div
-      id="basicLayout"
-      style={{
-        height: "100vh",
-        overflow: "auto",
+    <ConfigProvider
+      theme={{
+        token: {
+          colorPrimary: "#26362d",
+          colorInfo: "#26362d",
+          colorText: "#171b18",
+          colorTextSecondary: "#6d746f",
+          colorBorder: "#dedfd9",
+          colorBgLayout: "#f5f5f0",
+          borderRadius: 10,
+          borderRadiusLG: 14,
+          fontFamily:
+            '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+        },
       }}
     >
-      <ProLayout
-        title="面试鸭刷题平台"
+      <div id="basicLayout">
+        <ProLayout
+        title="面试刷题平台"
         layout="top"
         logo={
-          <Image
-            src="/assets/logo.png"
-            height={32}
-            width={32}
-            alt="面试鸭刷题网站 - 程序员鱼皮"
-          />
+          <span className="brand-mark" aria-label="面试刷题平台">
+            <img src="/assets/logo.png" alt="面试刷题平台" style={{ width: 32, height: 32 }} />
+          </span>
         }
         location={{
           pathname,
         }}
         avatarProps={{
-          src: loginUser.userAvatar || "/assets/logo.png",
+          src: loginUser.userAvatar || "/assets/notLoginUser.png",
           size: "small",
-          title: loginUser.userName || "鱼皮鸭",
+          title: loginUser.userName || "访客",
           render: (props, dom) => {
             if (!loginUser.id) {
               return (
@@ -124,16 +132,16 @@ export default function BasicLayout({ children }: Props) {
               href="https://github.com/liyupi/mianshiya-next"
               target="_blank"
             >
-              <GithubFilled key="GithubFilled" />
+              <GithubOutlined key="GithubOutlined" />
             </a>,
           ];
         }}
         headerTitleRender={(logo, title, _) => {
           return (
-            <a>
+            <Link href="/" className="brand-link">
               {logo}
               {title}
-            </a>
+            </Link>
           );
         }}
         // 渲染底部栏
@@ -151,9 +159,10 @@ export default function BasicLayout({ children }: Props) {
             {dom}
           </Link>
         )}
-      >
-        {children}
-      </ProLayout>
-    </div>
+        >
+          {children}
+        </ProLayout>
+      </div>
+    </ConfigProvider>
   );
 }

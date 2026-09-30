@@ -1,2 +1,166 @@
 #homePage {
+  --ink: #171b18;
+  --muted: #69716b;
+  --sage: #627568;
+  --sage-dark: #26362d;
+  --line: #dedfd9;
+  padding: 8px 0 36px;
+}
+
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(320px, 0.6fr);
+  gap: clamp(48px, 7vw, 96px);
+  align-items: center;
+  min-height: 520px;
+  padding: clamp(48px, 7vw, 84px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #fafaf7;
+}
+
+.hero-tag {
+  margin: 0 0 24px;
+  padding: 6px 11px;
+  color: var(--sage-dark);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  border-color: #d7dcd7;
+  border-radius: 999px;
+  background: #f1f3ef;
+}
+
+#homePage .hero-title {
+  max-width: 780px;
+  margin: 0 0 24px;
+  color: var(--ink);
+  font-size: clamp(42px, 5.2vw, 68px);
+  font-weight: 560;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+
+.hero-title span { color: var(--sage); }
+
+#homePage .hero-description {
+  max-width: 650px;
+  margin-bottom: 32px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.85;
+}
+
+#homePage .ant-btn-lg {
+  height: 46px;
+  padding-inline: 21px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+#homePage .ant-btn-default {
+  color: var(--ink);
+  border-color: #d6d8d2;
+  background: transparent;
+}
+
+.hero-proof { margin-top: 30px; color: #717873; font-size: 12px; }
+.hero-proof .anticon { margin-right: 7px; color: var(--sage); }
+
+.hero-panel {
+  overflow: hidden;
+  border: 1px solid #d9dcd6;
+  border-radius: 16px;
+  background: #f2f3ef;
+  box-shadow: none;
+}
+
+.hero-panel .ant-card-body { padding: 30px; }
+
+.panel-label,
+.section-eyebrow {
+  color: var(--sage);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.hero-panel h3.ant-typography {
+  margin: 10px 0 8px;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 560;
+  letter-spacing: -0.025em;
+}
+
+.panel-description { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+
+.hero-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 28px 0 24px;
+  border-block: 1px solid #d9dcd6;
+}
+
+.hero-stat { padding: 20px 8px; text-align: center; }
+.hero-stat + .hero-stat { border-left: 1px solid #d9dcd6; }
+.hero-stat strong,
+.hero-stat span { display: block; }
+.hero-stat strong { color: var(--ink); font-size: 26px; font-weight: 560; }
+.hero-stat span { margin-top: 5px; color: #777e79; font-size: 11px; }
+
+.panel-link {
+  display: flex;
+  justify-content: space-between;
+  color: var(--sage-dark);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-notice {
+  margin-top: 16px;
+  padding: 12px 16px;
+  color: #655f4d;
+  font-size: 13px;
+  border: 1px solid #ded9ca;
+  border-radius: 10px;
+  background: #f7f4e9;
+}
+
+.home-section { padding-top: 76px; }
+.section-heading { margin-bottom: 28px; }
+.section-heading h2.ant-typography {
+  margin: 8px 0 5px;
+  color: var(--ink);
+  font-size: clamp(27px, 3vw, 36px);
+  font-weight: 560;
+  letter-spacing: -0.035em;
+}
+.section-heading .ant-typography { margin-bottom: 0; }
+.section-heading > a { padding-bottom: 4px; color: var(--sage-dark); font-size: 13px; font-weight: 600; }
+
+.questions-section .question-list {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+@media (max-width: 960px) {
+  .home-hero { grid-template-columns: 1fr; gap: 42px; min-height: auto; padding: 52px 36px; }
+  .hero-panel { max-width: 520px; }
+}
+
+@media (max-width: 640px) {
+  #homePage { padding-top: 0; }
+  .home-hero { gap: 34px; padding: 36px 22px; border-radius: 16px; }
+  #homePage .hero-title { font-size: 39px; letter-spacing: -0.04em; }
+  #homePage .hero-description { font-size: 15px; }
+  .hero-proof { gap: 12px !important; flex-direction: column; }
+  .hero-panel .ant-card-body { padding: 24px 20px; }
+  .home-section { padding-top: 56px; }
+  .section-heading { align-items: flex-start !important; gap: 14px; }
+  .section-heading h2.ant-typography { font-size: 28px; }
 }

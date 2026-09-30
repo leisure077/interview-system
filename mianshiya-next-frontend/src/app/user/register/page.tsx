@@ -1,13 +1,13 @@
 "use client";
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
+import { CodeOutlined, LockOutlined, UserOutlined } from "@ant-design/icons";
 import { LoginForm, ProFormText } from "@ant-design/pro-components";
 import React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { userRegisterUsingPost } from "@/api/userController";
 import { message } from "antd";
 import { ProForm } from "@ant-design/pro-form/lib";
 import { useRouter } from "next/navigation";
+import { getErrorMessage } from "@/utils/error";
 import './index.css';
 
 /**
@@ -31,7 +31,7 @@ const UserRegisterPage: React.FC = () => {
         form.resetFields();
       }
     } catch (e) {
-      message.error("注册失败，" + e.message);
+      message.error("注册失败，" + getErrorMessage(e));
     }
   };
 
@@ -39,11 +39,9 @@ const UserRegisterPage: React.FC = () => {
     <div id="userRegisterPage">
       <LoginForm
         form={form}
-        logo={
-          <Image src="/assets/logo.png" alt="面试鸭" height={44} width={44} />
-        }
-        title="面试鸭 - 用户注册"
-        subTitle="程序员面试刷题网站"
+        logo={<span className="auth-brand-mark"><img src="/assets/logo.png" alt="面试刷题平台" style={{ width: 28, height: 28 }} /></span>}
+        title="创建账号"
+        subTitle="开始构建你的面试知识体系"
         submitter={{
           searchConfig: {
             submitText: "注册",

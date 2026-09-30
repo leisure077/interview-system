@@ -61,5 +61,10 @@ public class QuestionQueryRequest extends PageRequest implements Serializable {
      */
     private Long userId;
 
+    /**
+     * 优先级（0-未设置；1-简单；2-中等；3-困难）
+     */
+    private Integer priority;
+
     private static final long serialVersionUID = 1L;
 }

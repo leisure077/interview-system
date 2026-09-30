@@ -1,2 +1,2 @@
-#banksPage {
-}
+#banksPage { padding-top: 12px; }
+#banksPage > h3.ant-typography { margin-bottom: 26px; color: #171b18; font-size: 32px; font-weight: 560; letter-spacing: -0.03em; }

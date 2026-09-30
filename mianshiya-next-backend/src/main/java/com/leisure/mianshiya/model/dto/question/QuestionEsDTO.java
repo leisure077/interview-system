@@ -44,6 +44,11 @@ public class QuestionEsDTO implements Serializable {
     private String answer;
 
     /**
+     * 优先级
+     */
+    private Integer priority;
+
+    /**
      * 标签列表
      */
     private List<String> tags;

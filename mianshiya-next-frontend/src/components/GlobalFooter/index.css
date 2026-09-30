@@ -1,8 +1,11 @@
 .global-footer {
-  position: absolute;
-  bottom: 0;
   width: 100%;
-  background: #efefef;
-  padding: 16px;
+  padding: 28px 20px 30px;
+  color: #858b87;
+  font-size: 12px;
   text-align: center;
+  border-top: 1px solid #e0e1dc;
+  background: #f5f5f0;
 }
+
+.global-footer a { color: #677169; }

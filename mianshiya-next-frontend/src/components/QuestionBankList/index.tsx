@@ -1,4 +1,5 @@
 "use client";
+import { ArrowRightOutlined, BookOutlined } from "@ant-design/icons";
 import { Avatar, Card, List, Typography } from "antd";
 import Link from "next/link";
 import "./index.css";
@@ -17,21 +18,23 @@ const QuestionBankList = (props: Props) => {
 
   const questionBankView = (questionBank: API.QuestionBankVO) => {
     return (
-      <Card>
+      <Card className="question-bank-card">
         <Link href={`/bank/${questionBank.id}`}>
-          <Card.Meta
-            avatar={<Avatar src={questionBank.picture} />}
-            title={questionBank.title}
-            description={
-              <Typography.Paragraph
-                type="secondary"
-                ellipsis={{ rows: 1 }}
-                style={{ marginBottom: 0 }}
-              >
-                {questionBank.description}
+          <div className="question-bank-card-content">
+            <Avatar
+              src={questionBank.picture}
+              icon={!questionBank.picture && <BookOutlined />}
+              size={46}
+              shape="square"
+            />
+            <div className="question-bank-copy">
+              <div className="question-bank-title">{questionBank.title}</div>
+              <Typography.Paragraph type="secondary" ellipsis={{ rows: 1 }}>
+                {questionBank.description || "系统梳理核心知识与高频问题"}
               </Typography.Paragraph>
-            }
-          />
+            </div>
+            <ArrowRightOutlined className="question-bank-arrow" />
+          </div>
         </Link>
       </Card>
     );
@@ -46,7 +49,8 @@ const QuestionBankList = (props: Props) => {
           xs: 1,
           sm: 2,
           md: 3,
-          lg: 3,
+          lg: 4,
+          xl: 4,
         }}
         dataSource={questionBankList}
         renderItem={(item) => <List.Item>{questionBankView(item)}</List.Item>}

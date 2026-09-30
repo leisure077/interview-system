@@ -9,7 +9,7 @@ import {
 import { PlusOutlined } from "@ant-design/icons";
 import type { ActionType, ProColumns } from "@ant-design/pro-components";
 import { PageContainer, ProTable } from "@ant-design/pro-components";
-import { Button, message, Popconfirm, Space, Table, Typography } from "antd";
+import { Button, message, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import React, { useRef, useState } from "react";
 import TagList from "@/components/TagList";
 import MdEditor from "@/components/MdEditor";
@@ -118,10 +118,10 @@ const QuestionAdminPage: React.FC = () => {
       valueType: "text",
       hideInSearch: true,
       width: 240,
-      renderFormItem: (item, { fieldProps }, form) => {
+      renderFormItem: (item, config: any, form) => {
         // 编写要渲染的表单项
         // value 和 onchange 会通过 form 自动注入
-        return <MdEditor {...fieldProps} />;
+        return <MdEditor {...config.fieldProps} />;
       },
     },
     {
@@ -130,10 +130,10 @@ const QuestionAdminPage: React.FC = () => {
       valueType: "text",
       hideInSearch: true,
       width: 640,
-      renderFormItem: (item, { fieldProps }, form) => {
+      renderFormItem: (item, config: any, form) => {
         // 编写要渲染的表单项
         // value 和 onchange 会通过 form 自动注入
-        return <MdEditor {...fieldProps} />;
+        return <MdEditor {...config.fieldProps} />;
       },
     },
     {
@@ -146,6 +146,38 @@ const QuestionAdminPage: React.FC = () => {
       render: (_, record) => {
         const tagList = JSON.parse(record.tags || "[]");
         return <TagList tagList={tagList} />;
+      },
+    },
+    {
+      title: "优先级",
+      dataIndex: "priority",
+      valueType: "select",
+      valueEnum: {
+        0: { text: "未设置" },
+        1: { text: "简单" },
+        2: { text: "中等" },
+        3: { text: "困难" },
+      },
+      render: (_, record) => {
+        const map: Record<number, { text: string; color: string }> = {
+          0: { text: "未设置", color: "default" },
+          1: { text: "简单", color: "green" },
+          2: { text: "中等", color: "orange" },
+          3: { text: "困难", color: "red" },
+        };
+        const item = map[record.priority ?? 0];
+        return <Tag color={item.color}>{item.text}</Tag>;
+      },
+    },
+    {
+      title: "答案解析",
+      dataIndex: "answerAnalysis",
+      valueType: "text",
+      hideInSearch: true,
+      width: 240,
+      ellipsis: true,
+      renderFormItem: (item, config: any, form) => {
+        return <MdEditor {...config.fieldProps} />;
       },
     },
     {

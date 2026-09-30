@@ -40,6 +40,16 @@ public class Question implements Serializable {
     private String answer;
 
     /**
+     * 优先级（0-未设置；1-简单；2-中等；3-困难）
+     */
+    private Integer priority;
+
+    /**
+     * 答案解析
+     */
+    private String answerAnalysis;
+
+    /**
      * 创建用户 id
      */
     private Long userId;

@@ -1,3 +1,20 @@
 #userCenterPage {
-    width: 100%;
+  width: 100%;
+  padding-top: 20px;
+}
+
+#userCenterPage .ant-card {
+  border-color: #dedfd9;
+  border-radius: 14px;
+  background: #fafaf7;
+  box-shadow: none;
+}
+
+#userCenterPage .ant-card-head { border-bottom-color: #e2e3de; }
+#userCenterPage .ant-tabs-tab { color: #777e79; }
+#userCenterPage .ant-tabs-tab-active { font-weight: 600; }
+
+.profile-panel {
+  max-width: 680px;
+  padding: 8px 0 20px;
 }

@@ -424,6 +424,8 @@ declare namespace API {
     editTime?: string;
     id?: number;
     isDelete?: number;
+    priority?: number;
+    answerAnalysis?: string;
     tags?: string;
     title?: string;
     updateTime?: string;
@@ -433,6 +435,8 @@ declare namespace API {
   type QuestionAddRequest = {
     answer?: string;
     content?: string;
+    priority?: number;
+    answerAnalysis?: string;
     tags?: string[];
     title?: string;
   };
@@ -562,6 +566,8 @@ declare namespace API {
     answer?: string;
     content?: string;
     id?: number;
+    priority?: number;
+    answerAnalysis?: string;
     tags?: string[];
     title?: string;
   };
@@ -573,6 +579,7 @@ declare namespace API {
     id?: number;
     notId?: number;
     pageSize?: number;
+    priority?: number;
     questionBankId?: number;
     searchText?: string;
     sortField?: string;
@@ -586,15 +593,19 @@ declare namespace API {
     answer?: string;
     content?: string;
     id?: number;
+    priority?: number;
+    answerAnalysis?: string;
     tags?: string[];
     title?: string;
   };
 
   type QuestionVO = {
     answer?: string;
+    answerAnalysis?: string;
     content?: string;
     createTime?: string;
     id?: number;
+    priority?: number;
     tagList?: string[];
     title?: string;
     updateTime?: string;
@@ -679,5 +690,91 @@ declare namespace API {
     userName?: string;
     userProfile?: string;
     userRole?: string;
+  };
+
+  type UserQuestionPractice = {
+    createTime?: string;
+    id?: number;
+    questionId?: number;
+    lastPracticeTime?: string;
+    masteryLevel?: number;
+    status?: number;
+    submitCount?: number;
+    timeSpent?: number;
+    updateTime?: string;
+    userId?: number;
+  };
+
+  type UserQuestionPracticeRecordRequest = {
+    questionId?: number;
+    status?: number;
+    masteryLevel?: number;
+    timeSpent?: number;
+  };
+
+  type UserQuestionPracticeQueryRequest = {
+    current?: number;
+    questionId?: number;
+    status?: number;
+    masteryLevel?: number;
+    pageSize?: number;
+    sortField?: string;
+    sortOrder?: string;
+  };
+
+  type UserQuestionPracticeVO = {
+    createTime?: string;
+    id?: number;
+    lastPracticeTime?: string;
+    masteryLevel?: number;
+    question?: QuestionVO;
+    questionId?: number;
+    status?: number;
+    submitCount?: number;
+    timeSpent?: number;
+    updateTime?: string;
+    userId?: number;
+  };
+
+  type UserPracticeStatsVO = {
+    completedCount?: number;
+    masteredCount?: number;
+    practicedCount?: number;
+    totalTimeSpent?: number;
+  };
+
+  type BaseResponseUserPracticeStatsVO_ = {
+    code?: number;
+    data?: UserPracticeStatsVO;
+    message?: string;
+  };
+
+  type BaseResponseUserQuestionPracticeVO_ = {
+    code?: number;
+    data?: UserQuestionPracticeVO;
+    message?: string;
+  };
+
+  type PageUserQuestionPracticeVO_ = {
+    countId?: string;
+    current?: number;
+    maxLimit?: number;
+    optimizeCountSql?: boolean;
+    orders?: OrderItem[];
+    pages?: number;
+    records?: UserQuestionPracticeVO[];
+    searchCount?: boolean;
+    size?: number;
+    total?: number;
+  };
+
+  type BaseResponsePageUserQuestionPracticeVO_ = {
+    code?: number;
+    data?: PageUserQuestionPracticeVO_;
+    message?: string;
+  };
+
+  type getQuestionPracticeStatusUsingGETParams = {
+    questionId?: number;
   };
 }

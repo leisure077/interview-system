@@ -1,11 +1,11 @@
-import axios from "axios";
+import axios, { AxiosRequestConfig } from "axios";
 
 // 创建 Axios 实例
 // 区分开发和生产环境
 const DEV_BASE_URL = "http://localhost:8101";
-const PROD_BASE_URL = "http://xx.xx.xx.xx";
+const PROD_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8101";
 const myAxios = axios.create({
-  baseURL: DEV_BASE_URL,
+  baseURL: process.env.NODE_ENV === "production" ? PROD_BASE_URL : DEV_BASE_URL,
   timeout: 10000,
   withCredentials: true,
 });
@@ -32,6 +32,7 @@ myAxios.interceptors.response.use(
     if (data.code === 40100) {
       // 不是获取用户信息接口，或者不是登录页面，则跳转到登录页面
       if (
+        typeof window !== "undefined" &&
         !response.request.responseURL.includes("user/get/login") &&
         !window.location.pathname.includes("/user/login")
       ) {
@@ -50,4 +51,16 @@ myAxios.interceptors.response.use(
   },
 );
 
-export default myAxios;
+/**
+ * 统一请求入口。
+ * 响应拦截器已经解包 AxiosResponse，因此这里显式返回业务响应类型，
+ * 保证 OpenAPI 生成的调用方能正确推断 res.data。
+ */
+const request = <T>(url: string, config?: AxiosRequestConfig): Promise<T> => {
+  return myAxios.request<T, T>({
+    url,
+    ...config,
+  });
+};
+
+export default request;

@@ -1,8 +1,7 @@
 "use client";
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
+import { CodeOutlined, LockOutlined, UserOutlined } from "@ant-design/icons";
 import { LoginForm, ProFormText } from "@ant-design/pro-components";
 import React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { userLoginUsingPost } from "@/api/userController";
 import { message } from "antd";
@@ -11,6 +10,7 @@ import { AppDispatch } from "@/stores";
 import { setLoginUser } from "@/stores/loginUser";
 import { ProForm } from "@ant-design/pro-form/lib";
 import { useRouter } from "next/navigation";
+import { getErrorMessage } from "@/utils/error";
 import './index.css';
 
 /**
@@ -36,7 +36,7 @@ const UserLoginPage: React.FC = () => {
         form.resetFields();
       }
     } catch (e) {
-      message.error("登录失败，" + e.message);
+      message.error("登录失败，" + getErrorMessage(e));
     }
   };
 
@@ -44,11 +44,9 @@ const UserLoginPage: React.FC = () => {
     <div id="userLoginPage">
       <LoginForm
         form={form}
-        logo={
-          <Image src="/assets/logo.png" alt="面试鸭" height={44} width={44} />
-        }
-        title="面试鸭 - 用户登录"
-        subTitle="程序员面试刷题网站"
+        logo={<span className="auth-brand-mark"><img src="/assets/logo.png" alt="面试刷题平台" style={{ width: 28, height: 28 }} /></span>}
+        title="欢迎回来"
+        subTitle="继续你的专业成长之旅"
         onFinish={doSubmit}
       >
         <ProFormText

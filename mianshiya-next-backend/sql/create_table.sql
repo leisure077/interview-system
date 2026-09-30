@@ -44,16 +44,18 @@ create table if not exists question_bank
 -- 题目表
 create table if not exists question
 (
-    id         bigint auto_increment comment 'id' primary key,
-    title      varchar(256)                       null comment '标题',
-    content    text                               null comment '内容',
-    tags       varchar(1024)                      null comment '标签列表（json 数组）',
-    answer     text                               null comment '推荐答案',
-    userId     bigint                             not null comment '创建用户 id',
-    editTime   datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
-    createTime datetime default CURRENT_TIMESTAMP not null comment '创建时间',
-    updateTime datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
-    isDelete   tinyint  default 0                 not null comment '是否删除',
+    id              bigint auto_increment comment 'id' primary key,
+    title           varchar(256)                       null comment '标题',
+    content         text                               null comment '内容',
+    tags            varchar(1024)                      null comment '标签列表（json 数组）',
+    answer          text                               null comment '推荐答案',
+    priority        int      default 0                 not null comment '优先级（0-未设置；1-简单；2-中等；3-困难）',
+    answerAnalysis  text                               null comment '答案解析',
+    userId          bigint                             not null comment '创建用户 id',
+    editTime        datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
+    createTime      datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime      datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    isDelete        tinyint  default 0                 not null comment '是否删除',
     index idx_title (title),
     index idx_userId (userId)
 ) comment '题目' collate = utf8mb4_unicode_ci;
@@ -69,3 +71,21 @@ create table if not exists question_bank_question
     updateTime     datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     UNIQUE (questionBankId, questionId)
 ) comment '题库题目' collate = utf8mb4_unicode_ci;
+
+-- 用户题目练习记录表
+create table if not exists user_question_practice
+(
+    id               bigint                             not null comment 'id' primary key,
+    userId           bigint                             not null comment '用户 id',
+    questionId       bigint                             not null comment '题目 id',
+    status           int      default 0                 not null comment '状态（0-未开始；1-进行中；2-已完成）',
+    masteryLevel     int      default 0                 not null comment '掌握程度（0-未设置；1-不熟悉；2-熟悉；3-掌握）',
+    timeSpent        int      default 0                 not null comment '花费时间（秒）',
+    submitCount      int      default 0                 not null comment '提交次数',
+    lastPracticeTime datetime                           null comment '最近练习时间',
+    createTime       datetime default CURRENT_TIMESTAMP not null comment '创建时间',
+    updateTime       datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    UNIQUE KEY uk_user_question (userId, questionId),
+    index idx_userId (userId),
+    index idx_questionId (questionId)
+) comment '用户题目练习记录' collate = utf8mb4_unicode_ci;

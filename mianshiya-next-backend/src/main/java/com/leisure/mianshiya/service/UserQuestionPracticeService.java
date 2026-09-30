@@ -1,0 +1,35 @@
+package com.leisure.mianshiya.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.leisure.mianshiya.model.dto.userQuestionPractice.UserQuestionPracticeQueryRequest;
+import com.leisure.mianshiya.model.dto.userQuestionPractice.UserQuestionPracticeRecordRequest;
+import com.leisure.mianshiya.model.entity.UserQuestionPractice;
+import com.leisure.mianshiya.model.vo.UserPracticeStatsVO;
+import com.leisure.mianshiya.model.vo.UserQuestionPracticeVO;
+
+/**
+ * 用户题目练习记录服务
+ */
+public interface UserQuestionPracticeService extends IService<UserQuestionPractice> {
+
+    /**
+     * 记录或更新练习（upsert）
+     */
+    void recordPractice(UserQuestionPracticeRecordRequest request, long userId);
+
+    /**
+     * 获取用户刷题统计
+     */
+    UserPracticeStatsVO getUserPracticeStats(long userId);
+
+    /**
+     * 获取查询条件
+     */
+    QueryWrapper<UserQuestionPractice> getQueryWrapper(UserQuestionPracticeQueryRequest queryRequest);
+
+    /**
+     * 获取某道题的练习状态
+     */
+    UserQuestionPracticeVO getPracticeStatus(long userId, long questionId);
+}
