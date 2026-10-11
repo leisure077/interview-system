@@ -6,6 +6,9 @@ spring:
   # 默认 dev 环境
   profiles:
     active: dev
+  lifecycle:
+    # 优雅停机等在途请求的最长时间，超过 server.shutdown 的配合上限即可
+    timeout-per-shutdown-phase: 10s
   # 支持 swagger3
   mvc:
     pathmatch:
@@ -16,8 +19,9 @@ spring:
       # 启动即向 Dashboard 注册，不必等第一个请求进来
       eager: true
       transport:
-        # Dashboard 需单独启动：java -jar sentinel-dashboard-1.8.7.jar --server.port=8080
-        dashboard: localhost:8080
+        # Dashboard 需单独启动：java -jar sentinel-dashboard-1.8.7.jar --server-port=8080
+        # 容器里 localhost 指向自己，部署时用 SENTINEL_DASHBOARD=host.docker.internal:8080
+        dashboard: ${SENTINEL_DASHBOARD:localhost:8080}
         # 固定客户端通信端口，随机端口会让 Dashboard 的规则推送时好时坏
         port: 8719
   # session 配置
@@ -27,12 +31,12 @@ spring:
     # 30 天过期
     timeout: 2592000
   # 数据库配置
-  # todo 需替换配置
+  # 容器/线上用环境变量注入，本地不注入时走冒号后面的默认值，行为与之前一致
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3308/mianshiya
-    username: root
-    password: 123456
+    url: ${DB_URL:jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3308}/${DB_NAME:mianshiya}}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:123456}
     # 指定数据源类型
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
@@ -96,33 +100,32 @@ spring:
         enabled: true                   # 启用StatViewServlet
         url-pattern: /druid/* # 访问内置监控页面的路径，内置监控页面的首页是/druid/index.html
         reset-enable: false              # 不允许清空统计数据,重新计算
-        login-username: root # 配置监控页面访问密码
-        login-password: 123
-        allow: 127.0.0.1 # 允许访问的地址，如果allow没有配置或者为空，则允许所有访问
+        login-username: ${DRUID_USERNAME:root} # 配置监控页面访问密码
+        login-password: ${DRUID_PASSWORD:123}
+        # 只放行本机；从宿主机浏览器访问容器里的监控台时来源 IP 是网桥地址，部署时用 DRUID_ALLOW 放开
+        allow: ${DRUID_ALLOW:127.0.0.1} # 允许访问的地址，如果allow没有配置或者为空，则允许所有访问
         deny: # 拒绝访问的地址，deny优先于allow，如果在deny列表中，就算在allow列表中，也会被拒绝
   # Redis 配置
-  # todo 需替换配置，然后取消注释
   redis:
     database: 1
-    host: localhost
-    port: 6379
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
     timeout: 5000
-#    password: 123456
+#    password: ${REDIS_PASSWORD:}
   # RabbitMQ 配置（题目 ES 同步的事件通道）
   rabbitmq:
-    host: localhost
-    port: 5672
-    username: guest
-    password: guest
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
     listener:
       simple:
         # 手动 ACK：业务处理成功才确认，失败进死信队列，由水位线任务兜底
         acknowledge-mode: manual
         prefetch: 10
   # Elasticsearch 配置
-  # todo 需替换配置，然后取消注释
   elasticsearch:
-    uris: http://localhost:9200
+    uris: ${ES_URIS:http://localhost:9200}
     username: root
     password: 123456
   # 文件上传
@@ -132,7 +135,10 @@ spring:
       max-file-size: 10MB
 server:
   address: 0.0.0.0
-  port: 8101
+  port: ${SERVER_PORT:8101}
+  # 收到 SIGTERM（docker stop / k8s 驱逐）后先停止接收新请求，把手上的请求处理完再退出，
+  # 最多等 10s，超时就强杀，避免容器被 SIGKILL 时正在写的请求被打断
+  shutdown: graceful
   servlet:
     context-path: /api
     # cookie 30 天过期

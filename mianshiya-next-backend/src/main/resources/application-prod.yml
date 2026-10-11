@@ -1,29 +1,23 @@
-# 线上配置文件
-server:
-  port: 8101
+# 线上配置文件：只放「和生产环境相关、且不适合写在公共配置里」的东西。
+# 数据库 / Redis / ES / RabbitMQ 的地址和账号已经统一在 application.yml 里由环境变量注入，
+# 这里不再重复定义 —— 之前这份文件把 url 写死成 localhost:306，容器里 localhost 是容器自己，
+# 一旦切到 prod profile 就永远连不上数据库，是典型的模板残留。
 spring:
-  # 数据库配置
-  # todo 需替换配置
+  config:
+    activate:
+      on-profile: prod
+  # 生产关掉 SQL 打印：一行 SQL 一次日志 IO，压测时能明显吃掉吞吐
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/mianshiya
-    username: root
-    password: 123456
-  # Redis 配置
-  # todo 需替换配置
-  redis:
-    database: 1
-    host: localhost
-    port: 6379
-    timeout: 5000
-    password: 123456
+    druid:
+      stat-view-servlet:
+        # 生产默认不暴露监控台；要用时显式打开并配好 allow / 账号
+        enabled: false
 mybatis-plus:
   configuration:
-    # 生产环境关闭日志
-    log-impl: ''
+    log-impl: ""
 # 接口文档配置
 knife4j:
   basic:
     enable: true
-    username: root
-    password: 123456
+    username: ${KNIFE4J_USERNAME:root}
+    password: ${KNIFE4J_PASSWORD:123456}
