@@ -27,6 +27,7 @@ import com.leisure.mianshiya.model.vo.QuestionVO;
 import com.leisure.mianshiya.sentinel.SentinelConstant;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
+import com.leisure.mianshiya.utils.ClientIpResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
@@ -54,6 +55,9 @@ public class QuestionController {
 
     @Resource
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Resource
+    private ClientIpResolver clientIpResolver;
 
     // region 增删改查
 
@@ -240,11 +244,12 @@ public class QuestionController {
         long size = questionQueryRequest.getPageSize();
         // 限制爬虫
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
-        // 以 IP 作为热点参数进入资源
-        String remoteAddr = request.getRemoteAddr();
+        // 以 IP 作为热点参数进入资源：走 resolver 而不是 getRemoteAddr，
+        // 否则部署到反向代理后面，所有用户会被聚合成同一个代理 IP 一起被限流
+        String clientIp = clientIpResolver.resolve(request);
         Entry entry = null;
         try {
-            entry = SphU.entry(SentinelConstant.listQuestionVOByPage, EntryType.IN, 1, remoteAddr);
+            entry = SphU.entry(SentinelConstant.listQuestionVOByPage, EntryType.IN, 1, clientIp);
             // 查询数据库
             Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
             // 获取封装类
@@ -263,7 +268,7 @@ public class QuestionController {
             return ResultUtils.error(ErrorCode.SYSTEM_ERROR, "访问过于频繁，请稍后再试");
         } finally {
             if (entry != null) {
-                entry.exit(1, remoteAddr);
+                entry.exit(1, clientIp);
             }
         }
     }

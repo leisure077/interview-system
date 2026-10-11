@@ -1,9 +1,9 @@
 # CI：每次 push / PR 验证「能编译、能打包、静态检查过、镜像能构建出来」。
 #
-# 为什么不跑整个测试套件：本项目 16 个测试类里 15 个是 @SpringBootTest，
+# 为什么不跑整个测试套件：本项目 18 个测试类里 15 个是 @SpringBootTest，
 # 起来就要 MySQL + Redis + Elasticsearch(带 IK) + RabbitMQ 四件套都连通，
 # 其中全量同步、ES 搜索、OSS 上传这类用例本质是「带着环境做验证」，不适合无人值守跑。
-# 所以这里只跑不依赖中间件的用例，其余留给本地/带服务的流水线，宁可少跑也不要一个常年红的 CI。
+# 所以这里只跑不依赖中间件的用例（规则文件、IP 识别、黑名单拦截），其余留给本地/带服务的流水线，宁可少跑也不要一个常年红的 CI。
 
 name: CI
 
@@ -29,7 +29,7 @@ jobs:
       - name: 编译打包（跳过测试，测试单独跑）
         run: mvn -B -DskipTests package
       - name: 跑不依赖中间件的单元测试
-        run: mvn -B test -Dtest=SentinelRulesManagerTest -DfailIfNoTests=true
+        run: mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest" -DfailIfNoTests=true
 
   frontend:
     runs-on: ubuntu-latest

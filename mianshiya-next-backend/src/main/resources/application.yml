@@ -154,6 +154,12 @@ mybatis-plus:
       logic-delete-field: isDelete # 全局逻辑删除的实体字段名
       logic-delete-value: 1 # 逻辑已删除值（默认为 1）
       logic-not-delete-value: 0 # 逻辑未删除值（默认为 0）
+# 客户端 IP 识别：只有直连对端在 trusted-proxies 里时才采信 X-Forwarded-For，
+# 且取链上最后一段（代理追加的真实来源），第一段是客户端自己写的。
+# 本机开发 / 容器直连保持空列表即可；部署到同机 Nginx 反代后面时填 [127.0.0.1]
+mianshiya:
+  client-ip:
+    trusted-proxies: []
 # 多级缓存（Caffeine 本地缓存 + Redis）
 cache:
   multi-level:
