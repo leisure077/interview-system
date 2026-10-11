@@ -147,6 +147,8 @@ public class MultiLevelCache {
         stats.setNullHit(nullHit.sum());
         stats.setLoaded(loaded.sum());
         stats.setLockSkipped(lockSkipped.sum());
+        stats.setL1EntryCount(l1Cache.estimatedSize());
+        stats.setHotKeyCount(hotKeys.estimatedSize());
         return stats;
     }
 

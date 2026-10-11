@@ -34,6 +34,16 @@ public class MultiLevelCacheStats {
     private long lockSkipped;
 
     /**
+     * 当前本地缓存里的条目数
+     */
+    private long l1EntryCount;
+
+    /**
+     * 当前被判为热点的 key 数
+     */
+    private long hotKeyCount;
+
+    /**
      * 读请求总数
      */
     public long getTotalReads() {
