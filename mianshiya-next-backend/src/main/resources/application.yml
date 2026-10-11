@@ -10,6 +10,16 @@ spring:
   mvc:
     pathmatch:
       matching-strategy: ant_path_matcher
+  # Sentinel 流量治理
+  cloud:
+    sentinel:
+      # 启动即向 Dashboard 注册，不必等第一个请求进来
+      eager: true
+      transport:
+        # Dashboard 需单独启动：java -jar sentinel-dashboard-1.8.7.jar --server.port=8080
+        dashboard: localhost:8080
+        # 固定客户端通信端口，随机端口会让 Dashboard 的规则推送时好时坏
+        port: 8719
   # session 配置
   session:
     # todo 取消注释开启分布式 session（须先配置 Redis）

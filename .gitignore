@@ -170,3 +170,6 @@ $RECYCLE.BIN/
 
 ### AI 生成图片中间产物 ###
 vibe_images/
+
+### Sentinel 规则文件（首次启动自动生成，Dashboard 调整会回写，随环境变化）###
+mianshiya-next-backend/sentinel/

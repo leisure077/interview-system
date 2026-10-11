@@ -225,6 +225,9 @@ public class QuestionController {
 
     /**
      * 分页获取题目列表（封装类）
+     * <p>
+     * 这里用手动 SphU.entry 而不是 @SentinelResource：热点参数限流要按调用方 IP 计数，
+     * 而注解只能把方法入参当作参数，拿不到请求上下文里的 IP。
      *
      * @param questionQueryRequest
      * @param request
@@ -237,47 +240,26 @@ public class QuestionController {
         long size = questionQueryRequest.getPageSize();
         // 限制爬虫
         ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
-        // 查询数据库
-        Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
-        // 获取封装类
-        return ResultUtils.success(questionService.getQuestionVOPage(questionPage, request));
-    }
-
-    /**
-     * 分页获取题目列表（封装类 - 限流版）
-     *
-     * @param questionQueryRequest
-     * @param request
-     * @return
-     */
-    @PostMapping("/list/page/vo/sentinel")
-    public BaseResponse<Page<QuestionVO>> listQuestionVOByPageSentinel(@RequestBody QuestionQueryRequest questionQueryRequest,
-                                                                       HttpServletRequest request) {
-        ThrowUtils.throwIf(questionQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        long size = questionQueryRequest.getPageSize();
-        // 限制爬虫
-        ThrowUtils.throwIf(size > 20, ErrorCode.PARAMS_ERROR);
-        // 基于 IP 限流
+        // 以 IP 作为热点参数进入资源
         String remoteAddr = request.getRemoteAddr();
         Entry entry = null;
         try {
             entry = SphU.entry(SentinelConstant.listQuestionVOByPage, EntryType.IN, 1, remoteAddr);
-            // 被保护的业务逻辑
             // 查询数据库
             Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
             // 获取封装类
             return ResultUtils.success(questionService.getQuestionVOPage(questionPage, request));
         } catch (Throwable ex) {
-            // 业务异常
+            // 业务异常：上报给 Sentinel 参与异常率熔断统计
             if (!BlockException.isBlockException(ex)) {
                 Tracer.trace(ex);
                 return ResultUtils.error(ErrorCode.SYSTEM_ERROR, "系统错误");
             }
-            // 降级操作
+            // 熔断：执行降级
             if (ex instanceof DegradeException) {
                 return handleFallback(questionQueryRequest, request, ex);
             }
-            // 限流操作
+            // 限流：直接拒绝
             return ResultUtils.error(ErrorCode.SYSTEM_ERROR, "访问过于频繁，请稍后再试");
         } finally {
             if (entry != null) {
@@ -287,7 +269,7 @@ public class QuestionController {
     }
 
     /**
-     * listQuestionVOByPageSentinel 降级操作：直接返回本地数据（此处为了方便演示，写在同一个类中）
+     * listQuestionVOByPage 降级操作：直接返回本地数据（此处为了方便演示，写在同一个类中）
      */
     public BaseResponse<Page<QuestionVO>> handleFallback(@RequestBody QuestionQueryRequest questionQueryRequest,
                                                          HttpServletRequest request, Throwable ex) {

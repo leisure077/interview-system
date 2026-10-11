@@ -12,6 +12,7 @@ import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowRuleManager;
 import com.alibaba.csp.sentinel.transport.util.WritableDataSourceRegistry;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.TypeReference;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PostConstruct;
@@ -25,40 +26,66 @@ import java.util.List;
  *
  *
  */
+@Slf4j
 @Component
 public class SentinelRulesManager {
 
+    /**
+     * 规则文件目录（与运行目录同级），便于运维直接改文件热生效
+     */
+    private final File ruleDir = new File(System.getProperty("user.dir"), "sentinel");
+
     @PostConstruct
     public void initRules() throws Exception {
-        initFlowRules();
-        initDegradeRules();
+        seedRuleFiles();
         listenRules();
     }
 
     /**
-     * 初始化限流规则
+     * 首次启动写入默认规则文件。
+     * <p>
+     * 必须在注册文件数据源之前落盘：数据源注册时会立刻用文件内容覆盖内存规则，
+     * 文件不存在就等于把刚加载的规则清空。已存在的文件不覆盖，保留 Dashboard 上调整过的规则。
      */
-    public void initFlowRules() {
-        // 单 IP 查看题目列表限流规则
+    private void seedRuleFiles() {
+        FileUtil.mkdir(ruleDir);
+        writeIfAbsent(paramFlowRulePath(), defaultParamFlowRules());
+        writeIfAbsent(degradeRulePath(), defaultDegradeRules());
+        writeIfAbsent(flowRulePath(), Collections.emptyList());
+    }
+
+    private <T> void writeIfAbsent(String path, List<T> defaultRules) {
+        File file = new File(path);
+        if (FileUtil.exist(file) && FileUtil.readUtf8String(file).trim().startsWith("[")) {
+            return;
+        }
+        FileUtil.writeUtf8String(encodeJson(defaultRules), file);
+        log.info("Sentinel 规则文件缺失或为空，写入默认规则：{}", path);
+    }
+    /**
+     * 默认热点参数限流规则：单 IP 查看题目列表每分钟最多 60 次
+     */
+    private List<ParamFlowRule> defaultParamFlowRules() {
         ParamFlowRule rule = new ParamFlowRule(SentinelConstant.listQuestionVOByPage)
-                .setParamIdx(0) // 对第 0 个参数限流，即 IP 地址
+                .setParamIdx(0) // 对第 0 个附加参数限流，即 IP 地址
                 .setCount(60) // 每分钟最多 60 次
                 .setDurationInSec(60); // 规则的统计周期为 60 秒
-        ParamFlowRuleManager.loadRules(Collections.singletonList(rule));
+        return Collections.singletonList(rule);
     }
 
     /**
-     * 初始化降级规则
+     * 默认熔断降级规则：单 IP 查看题目列表
      */
-    public void initDegradeRules() {
-        // 单 IP 查看题目列表熔断规则
+    private List<DegradeRule> defaultDegradeRules() {
+        // grade=RT 时字段语义容易记反：count 是慢调用 RT 阈值（毫秒），
+        // slowRatioThreshold 才是慢调用比例（必须落在 0~1，否则 isValidRule 直接丢弃整条规则）
         DegradeRule slowCallRule = new DegradeRule(SentinelConstant.listQuestionVOByPage)
                 .setGrade(CircuitBreakerStrategy.SLOW_REQUEST_RATIO.getType())
-                .setCount(0.2) // 慢调用比例大于 20%
+                .setCount(3000) // RT 超过 3 秒算慢调用
+                .setSlowRatioThreshold(0.2) // 慢调用比例大于 20%
                 .setTimeWindow(60) // 熔断持续时间 60 秒
                 .setStatIntervalMs(30 * 1000) // 统计时长 30 秒
-                .setMinRequestAmount(10) // 最小请求数
-                .setSlowRatioThreshold(3); // 响应时间超过 3 秒
+                .setMinRequestAmount(10); // 最小请求数
 
         DegradeRule errorRateRule = new DegradeRule(SentinelConstant.listQuestionVOByPage)
                 .setGrade(CircuitBreakerStrategy.ERROR_RATIO.getType())
@@ -67,42 +94,45 @@ public class SentinelRulesManager {
                 .setStatIntervalMs(30 * 1000) // 统计时长 30 秒
                 .setMinRequestAmount(10); // 最小请求数
 
-        // 加载规则
-        DegradeRuleManager.loadRules(Arrays.asList(slowCallRule, errorRateRule));
+        return Arrays.asList(slowCallRule, errorRateRule);
     }
 
     /**
-     * 持久化配置为本地文件
+     * 规则文件读写数据源注册：文件变更即热生效，Dashboard 上的调整回写文件
+     * <p>
+     * 热点参数规则只注册读数据源：1.8.6 的 WritableDataSourceRegistry 不支持参数规则的回写。
      */
     public void listenRules() throws Exception {
-        // 获取项目根目录
-        String rootPath = System.getProperty("user.dir");
-        // sentinel 目录路径
-        File sentinelDir = new File(rootPath, "sentinel");
-        // 目录不存在则创建
-        if (!FileUtil.exist(sentinelDir)) {
-            FileUtil.mkdir(sentinelDir);
-        }
-        // 规则文件路径
-        String flowRulePath = new File(sentinelDir, "FlowRule.json").getAbsolutePath();
-        String degradeRulePath = new File(sentinelDir, "DegradeRule.json").getAbsolutePath();
-
-        // Data source for FlowRule
-        ReadableDataSource<String, List<FlowRule>> flowRuleDataSource = new FileRefreshableDataSource<>(flowRulePath, flowRuleListParser);
-        // Register to flow rule manager.
+        // 普通限流规则：读写
+        FileRefreshableDataSource<List<FlowRule>> flowRuleDataSource =
+                new FileRefreshableDataSource<>(flowRulePath(), flowRuleListParser);
         FlowRuleManager.register2Property(flowRuleDataSource.getProperty());
-        WritableDataSource<List<FlowRule>> flowWds = new FileWritableDataSource<>(flowRulePath, this::encodeJson);
-        // Register to writable data source registry so that rules can be updated to file
-        WritableDataSourceRegistry.registerFlowDataSource(flowWds);
+        WritableDataSourceRegistry.registerFlowDataSource(
+                new FileWritableDataSource<>(flowRulePath(), this::encodeJson));
 
-        // Data source for DegradeRule
-        FileRefreshableDataSource<List<DegradeRule>> degradeRuleDataSource
-                = new FileRefreshableDataSource<>(
-                degradeRulePath, degradeRuleListParser);
+        // 熔断降级规则：读写
+        FileRefreshableDataSource<List<DegradeRule>> degradeRuleDataSource =
+                new FileRefreshableDataSource<>(degradeRulePath(), degradeRuleListParser);
         DegradeRuleManager.register2Property(degradeRuleDataSource.getProperty());
-        WritableDataSource<List<DegradeRule>> degradeWds = new FileWritableDataSource<>(degradeRulePath, this::encodeJson);
-        // Register to writable data source registry so that rules can be updated to file
-        WritableDataSourceRegistry.registerDegradeDataSource(degradeWds);
+        WritableDataSourceRegistry.registerDegradeDataSource(
+                new FileWritableDataSource<>(degradeRulePath(), this::encodeJson));
+
+        // 热点参数限流规则：只读
+        FileRefreshableDataSource<List<ParamFlowRule>> paramFlowRuleDataSource =
+                new FileRefreshableDataSource<>(paramFlowRulePath(), paramFlowRuleListParser);
+        ParamFlowRuleManager.register2Property(paramFlowRuleDataSource.getProperty());
+    }
+
+    private String flowRulePath() {
+        return new File(ruleDir, "FlowRule.json").getAbsolutePath();
+    }
+
+    private String degradeRulePath() {
+        return new File(ruleDir, "DegradeRule.json").getAbsolutePath();
+    }
+
+    private String paramFlowRulePath() {
+        return new File(ruleDir, "ParamFlowRule.json").getAbsolutePath();
     }
 
     private Converter<String, List<FlowRule>> flowRuleListParser = source -> JSON.parseObject(source,
@@ -110,6 +140,9 @@ public class SentinelRulesManager {
             });
     private Converter<String, List<DegradeRule>> degradeRuleListParser = source -> JSON.parseObject(source,
             new TypeReference<List<DegradeRule>>() {
+            });
+    private Converter<String, List<ParamFlowRule>> paramFlowRuleListParser = source -> JSON.parseObject(source,
+            new TypeReference<List<ParamFlowRule>>() {
             });
 
     private <T> String encodeJson(T t) {
