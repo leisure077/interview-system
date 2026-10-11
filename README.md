@@ -234,16 +234,85 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 ### 8）CI
 
 `.github/workflows/ci.yml` 三个 job：后端编译打包 + 跑不依赖中间件的单测、前端 ESLint + Next 构建（内置 tsc 类型检查）、两个镜像的构建。
-18 个测试类里 15 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
-不适合无人值守跑 —— 所以流水线只跑不依赖中间件的三个（规则文件持久化、客户端 IP 识别、黑名单拦截），
+20 个测试类里 14 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
+不适合无人值守跑 —— 所以流水线只跑不依赖中间件的六个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单，共 18 个用例），
 其余留给本地，宁可少跑也不要一个常年红的 CI。
 
 镜像 job 在境外 runner 上会把基础镜像和仓库源覆盖回官方地址（Dockerfile 里的默认值是给国内本地构建用的镜像站），
 并用 `cache-from/to: type=gha` 缓存层，否则每次 PR 都重新下载几百个 jar。
 
 命令都在本地验证过：`mvn -B -DskipTests package` 出包成功、
-`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest"` 8 个用例全绿（18 个测试类里不依赖中间件的那三个）、
+`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest"` 18 个用例全绿（20 个测试类里不依赖中间件的那六个）、
 `npm run lint` 通过；`npm run build` 和两个镜像都在各自的 Dockerfile 里真跑成功过（前端镜像的构建层就是这条命令）。
+
+### 9）动态 IP 黑白名单：封一个爬虫不用重新发布
+
+业务场景是爬虫在抓题目列表。改之前有两处失效：一是名单写死在 `application.yml`，从发现到生效要走一次重启；
+二是模板里的 IP 识别读 `X-Forwarded-For` 的第一段，而这一段是请求方自己写的 —— 被拉黑的人加一行
+`X-Forwarded-For: 1.2.3.4` 就伪装成了任意 IP，黑名单和按 IP 的热点参数限流同时失效，防线的门开在了攻击者手里。
+
+现在拆成四层，各自能单独测：
+
+| 层 | 文件 | 作用 |
+| --- | --- | --- |
+| 识别 | `utils/ClientIpResolver` | 只在直连对端是可信代理时才采信 XFF，且取最后一段 |
+| 名单 | `blackfilter/IpBlacklist` + `IpBloomFilter` | 布隆前置 + 精确集合复核，整桶重建 |
+| 拦截 | `blackfilter/BlackIpFilter`（`BlackIpFilterConfig` 用 `FilterRegistrationBean` 注册） | 命中直接 403 + 业务码 `40300` |
+| 下发 | `blackfilter/NacosListener` | `@ConditionalOnProperty` 装配，监听配置变更重建名单 |
+
+关键设计与代价：
+
+- **可信代理模型**：`trusted-proxies` 为空（本机开发、容器直连）时一律用 `getRemoteAddr()`；同机 Nginx 反代填
+  `CLIENT_TRUSTED_PROXIES=127.0.0.1`，此时才取 XFF 的**最后一段** —— Nginx 的 `proxy_add_x_forwarded_for`
+  把它实际看到的连接来源追加在末尾，前面几段都可能伪造，最后一段伪造不了。整串找不到合法 IP 就退回对端地址，
+  不拿脏值当名单 key。IPv6 只按字符集过滤、不展开校验。
+- **布隆只做「一定不在就直接放行」**：说「可能有」之后再查精确 `HashSet`。单看布隆就是误封（它有误判率），
+  而复核之后误判只多花一次集合查询，所以 `bloom-fpp` 可以放心用 3% 换小内存。
+- **删除靠整桶重建**：布隆不支持删除，移出名单只能换新桶。每次重建同时换一对 `(布隆, 集合)` 引用，
+  读侧看到的永远是成对的快照 —— 否则会读到「新布隆 + 旧集合」这种组合，复核把刚封的人放出去。
+- **布隆是自己写的**：hutool 的 `BitMapBloomFilter(capacity)` 实测每 1 个 capacity 单位约吃 1MB 堆，
+  4000 就 OOM，模板里默认的 958506 直接抛 `NegativeArraySizeException` —— 意味着「往配置中心下发一份名单」
+  就能把服务打挂，一次配置变更引发故障。`IpBloomFilter` 按名单真实条数反推
+  `m = ⌈-n·ln(p)/(ln2)²⌉`、`k = round(m/n·ln2)`：1000 条 → 7299 bit / 5 个哈希，50000 条 → 364,923 bit（约 45KB）/ 5 个哈希，
+  整桶重建（建位图 + 全部写入）实测 11ms；同样 50000 条规模、5 万次非成员探测的实测误判率 3.07%（目标 3%）。
+  这里踩过一个坑：步长取偶数时，哈希对 2 的幂取模会聚簇到少数几个 bit，误判率飙升，改成 `hash | 1L` 取奇数步长后才对上理论值。
+- **Nacos 挂不影响进程**：`getConfigAndSignListener` 一步完成「首拉 + 挂监听」，避免拉到旧值和订阅前恰好变更之间的窗口；
+  启动那一刻拉不到就记 error 并沿用本地兜底名单。发布时最容易踩的是**把「没拿到配置」当成「名单为空」**：
+  Nacos 没起来或 dataId 不存在时 `getConfig` 返回的就是 null，此时整桶重建等于把刚封的人当场全放出来。
+  现在的语义是 null / 空白 / 解析失败 / 配置里没有 `blackIpList` 字段一律**保留当前名单**，
+  只有显式写 `blackIpList: []` 才算有意清空。
+- **可信来源白名单**（`blackfilter/IpWhitelist`，`WHITELIST_IPS`）：压测机自己就在按 IP 的热点参数限流里，
+  单 IP 每分钟 60 次，上面第 6 节「题目分页」场景 99.99% 的请求被自己的限流挡在门外，测到的数字和被测系统的容量无关。
+  命中白名单就跳过 `SphU.entry`。边界很清楚：**只放松限流，不放松黑名单**，同一个人同时在两个名单里仍然 403，封禁优先；
+  白名单不进配置中心、也不做布隆前置 —— 它要的是「一个都不能漏放」，多一次近似判定都是风险。
+
+```bash
+# 不接配置中心：环境变量逗号分隔注入兜底名单（本机直连的对端就是 127.0.0.1）
+BLACKLIST_IPS=127.0.0.1,203.0.113.66 ./mvnw.cmd spring-boot:run   # 日志：IP 黑名单重建完成：2 条
+curl -s -w "\nHTTP=%{http_code}\n" "http://127.0.0.1:8101/api/questionBank/get/vo?id=1"
+# {"code":40300,"message":"IP 在黑名单中，禁止访问"} HTTP=403
+
+# 接配置中心：先起 Nacos（默认编排不含它），再打开开关
+docker compose --profile nacos up -d nacos
+BLACKLIST_NACOS_ENABLED=true ./mvnw.cmd spring-boot:run
+# 控制台编辑 dataId=mianshiya / group=DEFAULT_GROUP 的 blackIpList 并点发布，无需重启
+```
+
+名单是按文本精确匹配的，所以 `::1` 和 `127.0.0.1` 是两个不同的 key。本机用 `curl http://localhost:...` 验证时会发现「明明拉黑了还是 200」，
+其实是 localhost 先解析到了 IPv6 回环，对端地址根本不是名单里那一条 —— 测试要写死 `127.0.0.1`，真实封禁要考虑某个爬虫出口同时有 v4 和 v6。
+
+实测：控制台点发布 → 接口开始返回 403 是 559ms，清空名单 → 恢复 200 是 132ms（2.x 走 gRPC 长连接推送，不是 30s 轮询）；
+Nacos 停掉后重启应用，日志显示沿用本地 2 条名单并且照样 403；80 次快速请求打限流接口，
+`WHITELIST_IPS` 为空时结果分布是 `{成功 59, 被限流 21}`，填 `127.0.0.1` 后是 `{成功 80}`，
+再把同一个 IP 同时加进黑名单，立刻变回 `{"code":40300} HTTP=403`。
+
+一个环境坑记录一下：`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8199,--mianshiya.blacklist.ips[0]=...`
+里的整串没有被按逗号切开，而是当成**一个** program argument 传进去，报错是 `Failed to bind properties under 'server.port'`，
+看着像配置写错，其实是传参方式不对；要用 `-Dspring-boot.run.jvmArguments="-Dk=v -Dk2=v2"`（空格分隔系统属性）或者直接给环境变量。
+
+测试：`./mvnw test -Dtest="ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest"`
+（覆盖 XFF 伪造不被采信、布隆假阴性为零且误判率贴目标、误判不变成误封、50000 条重建不炸、
+移出名单一定生效、四种「配置异常」都保留现有名单、白名单精确匹配不做前缀匹配）
 
 ## 项目收获
 
@@ -272,7 +341,8 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 - Java Spring Boot 框架 + Maven 多模块构建
 - MySQL 数据库 + MyBatis-Plus 框架 + MyBatis X
 - Redis 分布式缓存（Redisson）
-- Redission 分布式锁 + BitMap + BloomFilter
+- ⭐️ Redisson 分布式锁（缓存单飞回源、定时任务互斥）+ BitMap（年度刷题打卡位图）
+- ⭐️ 自实现 IP 布隆过滤器（按名单条数反推 m/k、双哈希派生、只作前置判定 + 精确集合复核）
 - ⭐️ Caffeine + Redis 两级缓存（进程内判热 + 空值占位防穿透 + 锁单飞防击穿 + TTL 抖动防雪崩 + 版本号失效 + pub/sub 广播清 L1）
 - ⭐️ Elasticsearch 搜索引擎（IK 中文分词）
 - ⭐️ RabbitMQ 事件驱动数据同步（死信队列 + 水位线定时任务兜底）
@@ -280,6 +350,7 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 - ⭐️ Sa-Token 权限控制（同端登录互斥 + 设备识别）
 - ⭐️ Sentinel 流量控制（热点参数限流 + 熔断降级，规则文件持久化）
 - ⭐️ JMeter 非交互压测（一套计划按属性开关场景 + 按业务 code 判定成功 + 前后计数器差值算命中率）
+- ⭐️ 动态 IP 黑白名单（可信代理模型识别真实来源 + 配置中心秒级下发 + 整桶重建解封禁，启停靠配置不靠改代码）
 - ⭐️ Redis + Lua 分级反爬虫
 
 ### 能力开关
