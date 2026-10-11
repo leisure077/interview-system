@@ -21,6 +21,7 @@ import com.leisure.mianshiya.model.entity.User;
 import com.leisure.mianshiya.model.vo.QuestionVO;
 import com.leisure.mianshiya.model.vo.UserVO;
 import com.leisure.mianshiya.service.QuestionBankQuestionService;
+import com.leisure.mianshiya.service.QuestionAiAnalysisService;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
 import com.leisure.mianshiya.utils.SqlUtils;
@@ -77,6 +78,9 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
 
     @Resource
     private BankDetailCache bankDetailCache;
+
+    @Resource
+    private QuestionAiAnalysisService questionAiAnalysisService;
 
     /**
      * 题目详情缓存过期时间（秒），只是兜底，正常失效走写后事件清除
@@ -420,7 +424,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     }
 
     /**
-     * 作废题目详情缓存，以及所有引用了这道题的题库详情缓存
+     * 作废题目详情缓存、所有引用了这道题的题库详情缓存，以及这道题已生成的 AI 讲解
      *
      * @param questionId
      */
@@ -438,6 +442,8 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
                 .map(QuestionBankQuestion::getQuestionBankId)
                 .distinct()
                 .forEach(bankDetailCache::refresh);
+        // AI 讲解是拿旧题面生成的派生内容，题面一改它就是错的，必须一起作废
+        questionAiAnalysisService.invalidate(questionId);
     }
 
 }

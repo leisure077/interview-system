@@ -70,6 +70,23 @@ public interface RedisConstant {
     }
 
     /**
+     * 题目 AI 讲解缓存的 Redis key 前缀。
+     * <p>
+     * 版本号拼进 key：改提示词等于换了一份结果，旧版本的 key 整体失去引用、等自己的 TTL 回收。
+     */
+    String QUESTION_EXPLAIN_REDIS_KEY_PREFIX = "question:explain";
+
+    /**
+     * 获取题目 AI 讲解缓存的 Redis Key
+     *
+     * @param questionId    题目 id
+     * @param promptVersion 提示词版本（本身已带 v 前缀，如 v1）
+     */
+    static String getQuestionExplainRedisKey(long questionId, String promptVersion) {
+        return String.format("%s:%s:%s", QUESTION_EXPLAIN_REDIS_KEY_PREFIX, questionId, promptVersion);
+    }
+
+    /**
      * 本地缓存失效广播频道：任一实例删缓存后，其它实例据此清掉自己的 L1
      */
     String CACHE_L1_EVICT_TOPIC = "cache:l1:evict";
