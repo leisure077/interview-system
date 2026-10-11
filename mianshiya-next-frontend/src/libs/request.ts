@@ -4,8 +4,20 @@ import axios, { AxiosRequestConfig } from "axios";
 // 区分开发和生产环境
 const DEV_BASE_URL = "http://localhost:8101";
 const PROD_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8101";
+// SSR 在 Node 进程里发请求，浏览器在用户机器上发请求，同一个地址满足不了两种位置：
+// 容器部署时 SSR 用 compose 服务名（API_BASE_URL），浏览器用对外发布的地址（NEXT_PUBLIC_API_BASE_URL，构建时内联）
+const SERVER_BASE_URL = process.env.API_BASE_URL || "http://localhost:8101";
+const isBrowser = typeof window !== "undefined";
+
+function resolveBaseUrl(): string {
+  if (!isBrowser) {
+    return SERVER_BASE_URL;
+  }
+  return process.env.NODE_ENV === "production" ? PROD_BASE_URL : DEV_BASE_URL;
+}
+
 const myAxios = axios.create({
-  baseURL: process.env.NODE_ENV === "production" ? PROD_BASE_URL : DEV_BASE_URL,
+  baseURL: resolveBaseUrl(),
   timeout: 10000,
   withCredentials: true,
 });
