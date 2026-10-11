@@ -1,12 +1,21 @@
 package com.leisure.mianshiya.controller;
 
+import com.alibaba.csp.sentinel.Entry;
+import com.alibaba.csp.sentinel.EntryType;
+import com.alibaba.csp.sentinel.SphU;
+import com.alibaba.csp.sentinel.Tracer;
+import com.alibaba.csp.sentinel.slots.block.BlockException;
+import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.alibaba.fastjson.JSON;
+import com.leisure.mianshiya.ai.AiStreamChunker;
 import com.leisure.mianshiya.common.BaseResponse;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.common.ResultUtils;
 import com.leisure.mianshiya.exception.ThrowUtils;
 import com.leisure.mianshiya.model.entity.Question;
+import com.leisure.mianshiya.model.entity.User;
 import com.leisure.mianshiya.model.vo.QuestionAiAnalysisVO;
+import com.leisure.mianshiya.sentinel.SentinelConstant;
 import com.leisure.mianshiya.service.QuestionAiAnalysisService;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
@@ -56,6 +65,11 @@ public class QuestionAiController {
      * 获取某道题的 AI 讲解。
      * <p>
      * 要求登录：这是会消耗模型额度的能力，匿名可刷就等于让访问者花别人的钱。
+     * <p>
+     * 限流按登录用户而不是 IP（配额见 {@link SentinelConstant#questionAiExplain}），
+     * 熔断时降级成题库自带的静态题解：既不占模型额度，也不让前端空手而归。
+     * 命中缓存的读也要过一次计数，这是故意的 —— 想刷的人同样得先刷够配额，
+     * 10 次/分钟对正常翻题的人够用，对脚本不够用。
      *
      * @param questionId 题目 id
      * @param request    请求（用于取登录用户）
@@ -65,11 +79,31 @@ public class QuestionAiController {
     public BaseResponse<QuestionAiAnalysisVO> getQuestionExplain(@RequestParam("questionId") long questionId,
                                                                 HttpServletRequest request) {
         ThrowUtils.throwIf(questionId <= 0, ErrorCode.PARAMS_ERROR, "题目 id 不合法");
-        // 未登录时 getLoginUser 直接抛 NOT_LOGIN_ERROR，这里要的是它的校验副作用
-        userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser(request);
         Question question = questionService.getQuestionWithCache(questionId);
         ThrowUtils.throwIf(question == null, ErrorCode.NOT_FOUND_ERROR, "题目不存在");
-        return ResultUtils.success(questionAiAnalysisService.getExplainVO(question));
+        // 限流/熔断统计要包住真正的读+生成，慢调用比例才反映的是模型耗时而不是参数校验
+        String userKey = String.valueOf(loginUser.getId());
+        Entry entry = null;
+        try {
+            entry = SphU.entry(SentinelConstant.questionAiExplain, EntryType.IN, 1, userKey);
+            return ResultUtils.success(questionAiAnalysisService.getExplainVO(question));
+        } catch (Throwable ex) {
+            if (!BlockException.isBlockException(ex)) {
+                // 业务异常上报给 Sentinel，累计到异常率熔断
+                Tracer.trace(ex);
+                log.error("获取题目 {} 的 AI 讲解失败", questionId, ex);
+                return ResultUtils.error(ErrorCode.SYSTEM_ERROR, "讲解生成失败，请稍后重试");
+            }
+            if (ex instanceof DegradeException) {
+                return ResultUtils.success(questionAiAnalysisService.buildStaticAnswer(question));
+            }
+            return ResultUtils.error(ErrorCode.SYSTEM_ERROR, "AI 讲解用得太频繁了，请稍后再试");
+        } finally {
+            if (entry != null) {
+                entry.exit(1, userKey);
+            }
+        }
     }
 
     /**
@@ -88,31 +122,59 @@ public class QuestionAiController {
     @GetMapping(value = "/explain/stream", produces = "text/event-stream;charset=UTF-8")
     public SseEmitter streamQuestionExplain(@RequestParam("questionId") long questionId, HttpServletRequest request) {
         ThrowUtils.throwIf(questionId <= 0, ErrorCode.PARAMS_ERROR, "题目 id 不合法");
-        userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser(request);
         Question question = questionService.getQuestionWithCache(questionId);
         ThrowUtils.throwIf(question == null, ErrorCode.NOT_FOUND_ERROR, "题目不存在");
 
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MILLIS);
         // 前端断开后 send 会一直抛异常，标记一下就不再反复尝试；生成本身继续跑完，见服务层注释
         AtomicBoolean clientGone = new AtomicBoolean(false);
+        // 资源进出放在工作线程里包住真正的生成：慢调用统计量出来的才是模型耗时，
+        // 而不是「把任务丢进线程池」的耗时。参数校验仍在返回 emitter 之前，失败走普通 JSON 错误响应
+        String userKey = String.valueOf(loginUser.getId());
         aiStreamExecutor.execute(() -> {
+            Entry entry = null;
             try {
+                entry = SphU.entry(SentinelConstant.questionAiExplain, EntryType.IN, 1, userKey);
                 QuestionAiAnalysisVO vo = questionAiAnalysisService.streamExplain(question,
                         chunk -> sendQuietly(emitter, clientGone, "delta",
                                 JSON.toJSONString(Collections.singletonMap("delta", chunk))));
                 sendQuietly(emitter, clientGone, "done", JSON.toJSONString(vo));
                 emitter.complete();
-            } catch (Exception e) {
-                log.warn("题目 {} 的 AI 讲解流式输出失败", questionId, e);
-                // 事件名叫 failed 而不是 error：EventSource 原生就有一个 error 事件（连接断开、非 200），
-                // 再占用这个名字，前端就没法区分「服务端告诉你生成失败」和「连接断了」
-                sendQuietly(emitter, clientGone, "failed",
-                        JSON.toJSONString(Collections.singletonMap("message", "讲解生成失败，请稍后重试")));
+            } catch (Throwable ex) {
+                if (!BlockException.isBlockException(ex)) {
+                    Tracer.trace(ex);
+                    log.warn("题目 {} 的 AI 讲解流式输出失败", questionId, ex);
+                    // 事件名叫 failed 而不是 error：EventSource 原生就有一个 error 事件（连接断开、非 200），
+                    // 再占用这个名字，前端就没法区分「服务端告诉你生成失败」和「连接断了」
+                    sendQuietly(emitter, clientGone, "failed",
+                            JSON.toJSONString(Collections.singletonMap("message", "讲解生成失败，请稍后重试")));
+                } else if (ex instanceof DegradeException) {
+                    // 熔断：降级内容和正常输出走同一套事件，前端不需要为降级再写一条渲染分支
+                    streamStaticAnswer(question, emitter, clientGone);
+                } else {
+                    sendQuietly(emitter, clientGone, "failed",
+                            JSON.toJSONString(Collections.singletonMap("message", "AI 讲解用得太频繁了，请稍后再试")));
+                }
                 emitter.complete();
+            } finally {
+                if (entry != null) {
+                    entry.exit(1, userKey);
+                }
             }
         });
         emitter.onTimeout(() -> emitter.complete());
         return emitter;
+    }
+
+    /**
+     * 把题库自带的题解按流式推出去（熔断降级路径）
+     */
+    private void streamStaticAnswer(Question question, SseEmitter emitter, AtomicBoolean clientGone) {
+        QuestionAiAnalysisVO vo = questionAiAnalysisService.buildStaticAnswer(question);
+        AiStreamChunker.forEach(vo.getContent(), chunk -> sendQuietly(emitter, clientGone, "delta",
+                JSON.toJSONString(Collections.singletonMap("delta", chunk))));
+        sendQuietly(emitter, clientGone, "done", JSON.toJSONString(vo));
     }
 
     /**

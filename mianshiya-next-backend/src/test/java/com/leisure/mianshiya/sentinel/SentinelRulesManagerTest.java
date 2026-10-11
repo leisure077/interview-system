@@ -2,6 +2,7 @@ package com.leisure.mianshiya.sentinel;
 
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeRule;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeRuleManager;
+import com.alibaba.csp.sentinel.slots.block.degrade.circuitbreaker.CircuitBreakerStrategy;
 import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowRule;
 import com.alibaba.csp.sentinel.slots.block.flow.param.ParamFlowRuleManager;
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,6 @@ import java.io.File;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -36,11 +36,32 @@ class SentinelRulesManagerTest {
 
         List<ParamFlowRule> paramFlowRules = ParamFlowRuleManager.getRules();
         List<DegradeRule> degradeRules = DegradeRuleManager.getRules();
-        assertFalse(paramFlowRules.isEmpty(), "热点参数限流规则被空规则文件覆盖了");
-        assertFalse(degradeRules.isEmpty(), "熔断降级规则被空规则文件覆盖了");
-        assertEquals(SentinelConstant.listQuestionVOByPage, paramFlowRules.get(0).getResource());
-        assertEquals(60, paramFlowRules.get(0).getCount());
-        assertEquals(2, degradeRules.size(), "慢调用熔断规则被 Sentinel isValidRule 丢弃了");
+        assertEquals(2, paramFlowRules.size(), "热点参数限流规则被空规则文件覆盖了");
+        assertEquals(4, degradeRules.size(), "熔断降级规则被 Sentinel isValidRule 丢弃了");
+        ParamFlowRule listRule = paramFlowRuleFor(SentinelConstant.listQuestionVOByPage, paramFlowRules);
+        ParamFlowRule aiRule = paramFlowRuleFor(SentinelConstant.questionAiExplain, paramFlowRules);
+        assertEquals(60, listRule.getCount());
+        // AI 讲解按登录用户限流：一次生成占模型额度，配额必须比列表接口紧
+        assertEquals(10, aiRule.getCount());
+        // 慢调用阈值 20 秒：模型十几秒出完算正常，用列表接口的 3 秒会熔断到永远不再放行
+        DegradeRule aiSlowRule = degradeRuleFor(SentinelConstant.questionAiExplain,
+                CircuitBreakerStrategy.SLOW_REQUEST_RATIO.getType(), degradeRules);
+        assertEquals(20000, aiSlowRule.getCount(), 0.001);
+        assertEquals(5, aiSlowRule.getMinRequestAmount());
         assertTrue(new File(ruleDir, "ParamFlowRule.json").length() > 2);
+    }
+
+    private ParamFlowRule paramFlowRuleFor(String resource, List<ParamFlowRule> rules) {
+        return rules.stream()
+                .filter(rule -> resource.equals(rule.getResource()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("缺少资源 " + resource + " 的热点参数限流规则"));
+    }
+
+    private DegradeRule degradeRuleFor(String resource, int grade, List<DegradeRule> rules) {
+        return rules.stream()
+                .filter(rule -> resource.equals(rule.getResource()) && rule.getGrade() == grade)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("缺少资源 " + resource + " 的熔断规则"));
     }
 }

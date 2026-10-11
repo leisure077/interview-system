@@ -63,14 +63,24 @@ public class SentinelRulesManager {
         log.info("Sentinel 规则文件缺失或为空，写入默认规则：{}", path);
     }
     /**
-     * 默认热点参数限流规则：单 IP 查看题目列表每分钟最多 60 次
+     * 默认热点参数限流规则：
+     * <ul>
+     *   <li>题目列表：单 IP 每分钟最多 60 次；</li>
+     *   <li>AI 讲解：单登录用户每分钟最多 10 次。这里不按 IP 是因为一次生成要占模型额度，
+     *       而同一出口 NAT 后面可能站着几十个人，单 IP 配额要么松到挡不住刷子，要么紧到误伤正常人。</li>
+     * </ul>
      */
     private List<ParamFlowRule> defaultParamFlowRules() {
-        ParamFlowRule rule = new ParamFlowRule(SentinelConstant.listQuestionVOByPage)
+        ParamFlowRule listRule = new ParamFlowRule(SentinelConstant.listQuestionVOByPage)
                 .setParamIdx(0) // 对第 0 个附加参数限流，即 IP 地址
                 .setCount(60) // 每分钟最多 60 次
                 .setDurationInSec(60); // 规则的统计周期为 60 秒
-        return Collections.singletonList(rule);
+
+        ParamFlowRule aiRule = new ParamFlowRule(SentinelConstant.questionAiExplain)
+                .setParamIdx(0) // 第 0 个附加参数是登录用户 id
+                .setCount(10)
+                .setDurationInSec(60);
+        return Arrays.asList(listRule, aiRule);
     }
 
     /**
@@ -94,7 +104,24 @@ public class SentinelRulesManager {
                 .setStatIntervalMs(30 * 1000) // 统计时长 30 秒
                 .setMinRequestAmount(10); // 最小请求数
 
-        return Arrays.asList(slowCallRule, errorRateRule);
+        // AI 讲解的慢阈值必须比列表接口高一个量级：真实模型十几秒出完算正常，
+        // 用 3 秒当阈值会把「模型本来就这么慢」全部判成慢调用，熔断永远开着
+        DegradeRule aiSlowCallRule = new DegradeRule(SentinelConstant.questionAiExplain)
+                .setGrade(CircuitBreakerStrategy.SLOW_REQUEST_RATIO.getType())
+                .setCount(20000) // RT 超过 20 秒算慢调用
+                .setSlowRatioThreshold(0.5)
+                .setTimeWindow(60)
+                .setStatIntervalMs(60 * 1000) // 生成是低频操作，30 秒窗口内常常凑不满最小请求数
+                .setMinRequestAmount(5);
+
+        DegradeRule aiErrorRateRule = new DegradeRule(SentinelConstant.questionAiExplain)
+                .setGrade(CircuitBreakerStrategy.ERROR_RATIO.getType())
+                .setCount(0.5) // 异常率大于 50%：一次超时不该立刻熔断整条链路
+                .setTimeWindow(60)
+                .setStatIntervalMs(60 * 1000)
+                .setMinRequestAmount(5);
+
+        return Arrays.asList(slowCallRule, errorRateRule, aiSlowCallRule, aiErrorRateRule);
     }
 
     /**

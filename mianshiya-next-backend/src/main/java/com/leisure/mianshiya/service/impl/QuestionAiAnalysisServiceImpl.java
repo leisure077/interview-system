@@ -1,5 +1,6 @@
 package com.leisure.mianshiya.service.impl;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.leisure.mianshiya.ai.AiPrompt;
@@ -101,6 +102,37 @@ public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysi
                 .eq(QuestionAiAnalysis::getQuestionId, questionId)
                 .eq(QuestionAiAnalysis::getPromptVersion, promptVersion));
         log.info("题目 {} 内容变更，已作废当前版本 {} 的 AI 讲解：{}", questionId, promptVersion, removed);
+    }
+
+    /**
+     * 静态题解：把题目自带的参考答案和解析拼成讲解视图，供熔断降级使用。
+     * provider 明确写 fallback —— 降级内容也必须能看出来路，不能伪装成模型输出。
+     */
+    @Override
+    public QuestionAiAnalysisVO buildStaticAnswer(Question question) {
+        StringBuilder builder = new StringBuilder();
+        if (StrUtil.isNotBlank(question.getAnswer())) {
+            builder.append("## 参考答案\n").append(question.getAnswer()).append("\n\n");
+        }
+        if (StrUtil.isNotBlank(question.getAnswerAnalysis())) {
+            builder.append("## 答案解析\n").append(question.getAnswerAnalysis()).append("\n\n");
+        }
+        if (builder.length() == 0) {
+            builder.append("这道题暂时没有可用题解，请稍后再试。\n\n");
+        }
+        builder.append("> AI 讲解上游太慢已被熔断，以上是题库自带的题解。");
+
+        QuestionAiAnalysisVO vo = new QuestionAiAnalysisVO();
+        vo.setQuestionId(question.getId());
+        vo.setPromptVersion(aiProperties.getPromptVersion());
+        vo.setProvider(FALLBACK_PROVIDER);
+        vo.setModelCode("question.answer");
+        vo.setContent(builder.toString());
+        // 降级不花钱，但也不能报 0 之后被当成「模型免费」：token 留空，成本一栏显示不出来
+        vo.setInputTokens(null);
+        vo.setOutputTokens(null);
+        vo.setCostMs(0L);
+        return vo;
     }
 
     /**

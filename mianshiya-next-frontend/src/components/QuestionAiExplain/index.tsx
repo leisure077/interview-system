@@ -126,7 +126,11 @@ const QuestionAiExplain = (props: Props) => {
       extra={
         meta ? (
           <Space size="small">
-            <Tag>{`${meta.provider ?? "-"} / ${meta.modelCode ?? "-"}`}</Tag>
+            {meta.provider === "fallback" ? (
+              <Tag color="warning">AI 已被熔断，以下为题库自带题解</Tag>
+            ) : (
+              <Tag>{`${meta.provider ?? "-"} / ${meta.modelCode ?? "-"}`}</Tag>
+            )}
             {meta.outputTokens ? (
               <Tag>{`token 入 ${meta.inputTokens ?? 0} 出 ${meta.outputTokens ?? 0}`}</Tag>
             ) : null}

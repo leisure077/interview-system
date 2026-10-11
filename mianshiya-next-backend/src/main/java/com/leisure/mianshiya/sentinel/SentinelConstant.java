@@ -16,4 +16,10 @@ public interface SentinelConstant {
      * 分页获取题目列表接口限流
      */
     String listQuestionVOByPage = "listQuestionVOByPage";
+
+    /**
+     * 题目 AI 讲解接口限流：按登录用户计数，一次生成要占模型额度，
+     * 单 IP 配额挡不住同一台出口 NAT 后面的很多人
+     */
+    String questionAiExplain = "questionAiExplain";
 }
