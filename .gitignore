@@ -171,5 +171,8 @@ $RECYCLE.BIN/
 ### AI 生成图片中间产物 ###
 vibe_images/
 
+### 压测产物（jtl / 计数器快照 / JMeter 日志，本地生成不入库） ###
+mianshiya-next-backend/perf/results/
+
 ### Sentinel 规则文件（首次启动自动生成，Dashboard 调整会回写，随环境变化）###
 mianshiya-next-backend/sentinel/
