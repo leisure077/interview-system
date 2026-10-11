@@ -54,8 +54,8 @@
 ### 1）一键拉起依赖（MySQL + Redis + Elasticsearch + RabbitMQ）
 
 ```bash
-docker compose up -d
-docker compose ps    # 4 个服务都变成 healthy 再继续
+docker compose up -d mysql redis elasticsearch rabbitmq
+docker compose ps    # 4 个依赖都变成 healthy 再继续
 ```
 
 MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和示例数据脚本，起来就是 20 个题库、77 道题。
@@ -185,6 +185,64 @@ JMeter 计划里所有线程组默认 0 线程，由脚本按场景传参；判�
 - 熔断规则（RT > 3s）本轮全程未触发，最快样本的 max 是 555ms，降级返回空 data 的分支没有被压到。
 - 这组数是同机相对对比，不是容量结论：压测客户端、后端、MySQL（共享开发库）、ES/RabbitMQ（Docker）都在一台机器上，
   换到多实例或独立 DB 后绝对值没有参考意义，可比的是同一环境下两个构建之间的差。
+
+### 7）容器化部署：一条命令起整套系统
+
+改之前仓库里只有依赖的 compose：后端 Dockerfile 是课程模板残留 —— `COPY` 只带了 pom 和 src，漏了 `lib/hotkey-client-*.jar`
+（pom 里它是 system scope 依赖，缺文件 Maven 直接解析失败），而 `CMD` 里切的是 `prod` profile，prod 配置又把库地址写死成
+`localhost:3306` —— 容器里的 localhost 是容器自己，等于这份配置在任何地方都跑不通；前端根本没有镜像。
+
+现在的设计：
+
+- **配置外部化**：`application.yml` 里数据库 / Redis / ES / RabbitMQ / Sentinel Dashboard / 服务端口 / Druid 白名单全部写成
+  `${环境变量:默认值}`。本地不注入时默认值就是原来的地址，dev 流程零改动；容器里注入服务名即可，不用再改配置文件。
+  `application-prod.yml` 里重复的硬编码地址删掉了，只留生产特有的东西（关 SQL 日志、关 Druid 监控台、文档页鉴权）。
+- **后端镜像**：多阶段。构建层 `maven:3.9-eclipse-temurin-11` + 阿里云 Maven 源，依赖仓库用 BuildKit 缓存挂载复用
+  （没用 `dependency:go-offline` 预热层：它会把 `lib/` 里那个 system scope 的本地 jar 当成要下载的 artifact，直接失败）；
+  运行层 `temurin:11-jre` 只带 jar，非 root 用户跑、`HEALTHCHECK` 探未登录接口、`exec java` 让 JVM 成为 PID 1
+  配合 `server.shutdown=graceful`（+ 10s 超时）把在途请求处理完再退出，实测 `docker stop` 1.3s 内退出（143）；
+  堆上限 `-XX:MaxRAMPercentage=75`，改 memory limit 不用重新构建镜像。
+  两个坑：Maven 的 settings 必须放在 `/root/.m2` 之外（缓存挂载会把它盖掉，镜像源静默失效）；
+  Sentinel 默认把日志写到 `${user.home}/logs/csp`，而非 root 用户是 `--no-create-home` 建的，目录建不出来 → 应用启动即失败，
+  所以镜像里预建 `/app/logs/csp` 并用 `-Dcsp.sentinel.log.dir` 指过去。
+- **前端镜像**：多阶段。`npm ci`（npmmirror）→ `next build` → 运行层只带 standalone 的 `server.js` + `.next/static` + `public`。
+- **SSR 和浏览器分开寻址**：Next 的 SSR 在 Node 进程里发请求，浏览器在用户机器上发请求，一个 baseURL 满足不了两种位置。
+  `src/libs/request.ts` 改成 SSR 读 `API_BASE_URL`（运行时注入，compose 里写 `http://backend:8101`），
+  浏览器读 `NEXT_PUBLIC_API_BASE_URL`（**构建时内联**，换域名必须重新 build 镜像，运行时 `-e` 不生效）。
+- **compose 编排**：新增 `backend` / `frontend` 两个服务，依赖用 `depends_on: condition: service_healthy` 卡住启动顺序，
+  服务之间全部走 compose 内部网络的服务名，跟宿主机把端口映射到哪无关。
+
+```bash
+docker compose up -d --build              # 整套系统：4 个依赖 + 后端 + 前端
+docker compose ps                         # backend/frontend 变 healthy 即就绪
+# 本机 3308 / 6379 / 8101 / 3001 已被原生服务占用时，换宿主端口：
+MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 docker compose up -d --build
+```
+
+前端 http://localhost:3001，接口 http://localhost:8101/api。注意几点：
+
+- 整套系统第一次拉起的是全新 MySQL 卷（自动跑 `sql/` 里的建表 + 示例数据），ES 里还没有对应数据，搜索要按上面第 4 步再灌一次。
+  建库这一步踩过一个坑：镜像不带 locale，初始化脚本用的 mysql 客户端把 UTF-8 种子按 latin1 解释，中文进库就成了双重编码，
+  页面全花；compose 里给 mysql 加了 `LANG: C.UTF-8`。**修复只在卷为空时生效**，如果本地已经有一份乱码卷，得删掉卷重新初始化（会丢卷里的数据，动手前确认）。
+- 实测过的一条链路：`docker compose ps` 里 mysql/redis/es/rabbit 先 healthy，backend 才起来并转 healthy，前端再起来；
+  `curl :3001/` 拿到的首页 HTML 里已经带着 20 个题库、77 道题（SSR 走 `http://backend:8101`），
+  而页面引用的 JS chunk 里内联的是 `http://localhost:8101`（浏览器走构建时地址）—— 两套地址各走各的。
+- Sentinel 规则文件落在容器内 `/app/sentinel`，compose 给它挂了命名卷，Dashboard 上改的规则才能活过容器重建；不挂卷就退化成每次都用代码里的默认规则。
+- Druid 监控台在 `prod` profile 下默认关闭；要看监控，显式打开 `spring.datasource.druid.stat-view-servlet.enabled` 并配好 `DRUID_ALLOW`。
+- 浏览器跨源带 Cookie 受 SameSite 限制，localhost 之间是同站所以能过；真实部署要在同一域名下用 Nginx 反代 `/api`，而不是把前端页面和 `http://其他域名:8101` 拼在一起。
+
+### 8）CI
+
+`.github/workflows/ci.yml` 三个 job：后端编译打包 + 跑不依赖中间件的单测、前端 ESLint + Next 构建（内置 tsc 类型检查）、两个镜像的构建。
+16 个测试类里 15 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
+不适合无人值守跑 —— 所以流水线只跑无依赖的用例，其余留给本地，宁可少跑也不要一个常年红的 CI。
+
+镜像 job 在境外 runner 上会把基础镜像和仓库源覆盖回官方地址（Dockerfile 里的默认值是给国内本地构建用的镜像站），
+并用 `cache-from/to: type=gha` 缓存层，否则每次 PR 都重新下载几百个 jar。
+
+命令都在本地验证过：`mvn -B -DskipTests package` 出包成功、`mvn -B test -Dtest=SentinelRulesManagerTest` 1 个用例全绿
+（16 个测试类里唯一不依赖中间件的那个）、`npm run lint` 通过；`npm run build` 和两个镜像都在各自的 Dockerfile 里真跑成功过
+（前端镜像的构建层就是这条命令）。
 
 ## 项目收获
 

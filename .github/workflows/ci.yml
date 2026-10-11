@@ -1,0 +1,85 @@
+# CI：每次 push / PR 验证「能编译、能打包、静态检查过、镜像能构建出来」。
+#
+# 为什么不跑整个测试套件：本项目 16 个测试类里 15 个是 @SpringBootTest，
+# 起来就要 MySQL + Redis + Elasticsearch(带 IK) + RabbitMQ 四件套都连通，
+# 其中全量同步、ES 搜索、OSS 上传这类用例本质是「带着环境做验证」，不适合无人值守跑。
+# 所以这里只跑不依赖中间件的用例，其余留给本地/带服务的流水线，宁可少跑也不要一个常年红的 CI。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mianshiya-next-backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: 装 JDK 11（pom 里 target 是 1.8，本机与镜像统一用 11 编译）
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "11"
+          cache: maven
+      - name: 编译打包（跳过测试，测试单独跑）
+        run: mvn -B -DskipTests package
+      - name: 跑不依赖中间件的单元测试
+        run: mvn -B test -Dtest=SentinelRulesManagerTest -DfailIfNoTests=true
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mianshiya-next-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: mianshiya-next-frontend/package-lock.json
+      - name: 安装依赖（有 lockfile，用 npm ci 保证和锁文件一致）
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: 构建（Next 构建内置 tsc 类型检查）
+        run: npm run build
+
+  images:
+    # 镜像构建单独一个 job：Dockerfile 改动在 PR 阶段就能发现问题，而不是部署时
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: 构建后端镜像（不推送）
+        uses: docker/build-push-action@v6
+        with:
+          context: mianshiya-next-backend
+          push: false
+          # 只构建到 load 进本地 docker，验证可用即可
+          load: true
+          tags: mianshiya-backend:ci
+          # Dockerfile 里基础镜像默认走国内镜像站，CI 在境外 runner 上直连 Docker Hub 更快也更稳，这里覆盖掉
+          build-args: |
+            BUILDER_IMAGE=maven:3.9-eclipse-temurin-11
+            RUNTIME_IMAGE=eclipse-temurin:11-jre-jammy
+            MAVEN_MIRROR=https://repo.maven.apache.org/maven2
+          cache-from: type=gha,scope=backend-image
+          cache-to: type=gha,mode=max,scope=backend-image
+      - name: 构建前端镜像（不推送）
+        uses: docker/build-push-action@v6
+        with:
+          context: mianshiya-next-frontend
+          push: false
+          load: true
+          tags: mianshiya-frontend:ci
+          build-args: |
+            BASE_IMAGE=node:20-alpine
+            NPM_REGISTRY=https://registry.npmjs.org
+          cache-from: type=gha,scope=frontend-image
+          cache-to: type=gha,mode=max,scope=frontend-image
