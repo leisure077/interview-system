@@ -8,20 +8,28 @@ import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.constant.CommonConstant;
 import com.leisure.mianshiya.exception.ThrowUtils;
 import com.leisure.mianshiya.mapper.UserQuestionPracticeMapper;
+import com.leisure.mianshiya.constant.RedisConstant;
 import com.leisure.mianshiya.model.dto.userQuestionPractice.UserQuestionPracticeQueryRequest;
 import com.leisure.mianshiya.model.dto.userQuestionPractice.UserQuestionPracticeRecordRequest;
 import com.leisure.mianshiya.model.entity.UserQuestionPractice;
+import com.leisure.mianshiya.model.vo.UserPracticeCalendarVO;
 import com.leisure.mianshiya.model.vo.UserPracticeStatsVO;
 import com.leisure.mianshiya.model.vo.UserQuestionPracticeVO;
 import com.leisure.mianshiya.service.UserQuestionPracticeService;
 import com.leisure.mianshiya.utils.SqlUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.redisson.api.RBitSet;
+import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 
+import javax.annotation.Resource;
+import java.time.LocalDate;
+import java.util.BitSet;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.stream.Collectors;
 
 /**
@@ -31,6 +39,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class UserQuestionPracticeServiceImpl extends ServiceImpl<UserQuestionPracticeMapper, UserQuestionPractice>
         implements UserQuestionPracticeService {
+
+    @Resource
+    private RedissonClient redissonClient;
 
     @Override
     public void recordPractice(UserQuestionPracticeRecordRequest request, long userId) {
@@ -68,6 +79,8 @@ public class UserQuestionPracticeServiceImpl extends ServiceImpl<UserQuestionPra
             boolean result = this.save(practice);
             ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         }
+        // 练习落库成功后才打卡，避免写库失败却在日历上留下记录
+        markPracticeDay(userId);
     }
 
     @Override
@@ -123,5 +136,66 @@ public class UserQuestionPracticeServiceImpl extends ServiceImpl<UserQuestionPra
                 .eq(UserQuestionPractice::getQuestionId, questionId);
         UserQuestionPractice practice = this.getOne(wrapper);
         return UserQuestionPracticeVO.objToVo(practice);
+    }
+
+    @Override
+    public void markPracticeDay(long userId) {
+        LocalDate today = LocalDate.now();
+        RBitSet bitSet = getPracticeBitSet(today.getYear(), userId);
+        bitSet.set(today.getDayOfYear() - 1, true);
+    }
+
+    @Override
+    public UserPracticeCalendarVO getPracticeCalendar(long userId, Integer year) {
+        LocalDate today = LocalDate.now();
+        int targetYear = year == null ? today.getYear() : year;
+        // 一次性载入内存，避免逐位查询产生多次 Redis 请求
+        BitSet practiceDays = getPracticeBitSet(targetYear, userId).asBitSet();
+
+        List<Integer> days = new ArrayList<>();
+        for (int index = practiceDays.nextSetBit(0); index >= 0; index = practiceDays.nextSetBit(index + 1)) {
+            days.add(index + 1);
+        }
+
+        UserPracticeCalendarVO calendarVO = new UserPracticeCalendarVO();
+        calendarVO.setYear(targetYear);
+        calendarVO.setDays(days);
+        calendarVO.setLongestStreak(calcLongestStreak(practiceDays));
+        calendarVO.setCurrentStreak(targetYear == today.getYear() ? calcCurrentStreak(practiceDays, today) : 0);
+        return calendarVO;
+    }
+
+    private RBitSet getPracticeBitSet(int year, long userId) {
+        return redissonClient.getBitSet(RedisConstant.getUserPracticeCalendarKey(year, userId));
+    }
+
+    /**
+     * 最长连续刷题天数。BitMap 上相邻的位就是相邻的日期，位不连续即为断卡。
+     */
+    private int calcLongestStreak(BitSet days) {
+        int longest = 0;
+        int running = 0;
+        int previous = -2;
+        for (int index = days.nextSetBit(0); index >= 0; index = days.nextSetBit(index + 1)) {
+            running = index == previous + 1 ? running + 1 : 1;
+            previous = index;
+            longest = Math.max(longest, running);
+        }
+        return longest;
+    }
+
+    /**
+     * 当前连续刷题天数。今天还没刷不算断卡，从昨天起回溯。
+     */
+    private int calcCurrentStreak(BitSet days, LocalDate today) {
+        int index = days.get(today.getDayOfYear() - 1)
+                ? today.getDayOfYear() - 1
+                : today.getDayOfYear() - 2;
+        int streak = 0;
+        while (index >= 0 && days.get(index)) {
+            streak++;
+            index--;
+        }
+        return streak;
     }
 }

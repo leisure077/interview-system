@@ -5,18 +5,6 @@ declare namespace API {
     message?: string;
   };
 
-  type BaseResponseInt_ = {
-    code?: number;
-    data?: number;
-    message?: string;
-  };
-
-  type BaseResponseListInt_ = {
-    code?: number;
-    data?: number[];
-    message?: string;
-  };
-
   type BaseResponseLoginUserVO_ = {
     code?: number;
     data?: LoginUserVO;
@@ -28,8 +16,6 @@ declare namespace API {
     data?: number;
     message?: string;
   };
-
-
 
   type BaseResponsePageQuestion_ = {
     code?: number;
@@ -73,12 +59,17 @@ declare namespace API {
     message?: string;
   };
 
+  type BaseResponsePageUserQuestionPracticeVO_ = {
+    code?: number;
+    data?: PageUserQuestionPracticeVO_;
+    message?: string;
+  };
+
   type BaseResponsePageUserVO_ = {
     code?: number;
     data?: PageUserVO_;
     message?: string;
   };
-
 
   type BaseResponseQuestionBankQuestionVO_ = {
     code?: number;
@@ -110,6 +101,24 @@ declare namespace API {
     message?: string;
   };
 
+  type BaseResponseUserPracticeCalendarVO_ = {
+    code?: number;
+    data?: UserPracticeCalendarVO;
+    message?: string;
+  };
+
+  type BaseResponseUserPracticeStatsVO_ = {
+    code?: number;
+    data?: UserPracticeStatsVO;
+    message?: string;
+  };
+
+  type BaseResponseUserQuestionPracticeVO_ = {
+    code?: number;
+    data?: UserQuestionPracticeVO;
+    message?: string;
+  };
+
   type BaseResponseUserVO_ = {
     code?: number;
     data?: UserVO;
@@ -131,6 +140,10 @@ declare namespace API {
     id?: number;
   };
 
+  type getPracticeCalendarUsingGETParams = {
+    /** year */
+    year?: number;
+  };
 
   type getQuestionBankQuestionVOByIdUsingGETParams = {
     /** id */
@@ -152,6 +165,11 @@ declare namespace API {
     userId?: number;
   };
 
+  type getQuestionPracticeStatusUsingGETParams = {
+    /** questionId */
+    questionId?: number;
+  };
+
   type getQuestionVOByIdUsingGETParams = {
     /** id */
     id?: number;
@@ -160,11 +178,6 @@ declare namespace API {
   type getUserByIdUsingGETParams = {
     /** id */
     id?: number;
-  };
-
-  type getUserSignInRecordUsingGETParams = {
-    /** year */
-    year?: number;
   };
 
   type getUserVOByIdUsingGETParams = {
@@ -186,8 +199,6 @@ declare namespace API {
     asc?: boolean;
     column?: string;
   };
-
-
 
   type PageQuestion_ = {
     countId?: string;
@@ -280,6 +291,19 @@ declare namespace API {
     total?: number;
   };
 
+  type PageUserQuestionPracticeVO_ = {
+    countId?: string;
+    current?: number;
+    maxLimit?: number;
+    optimizeCountSql?: boolean;
+    orders?: OrderItem[];
+    pages?: number;
+    records?: UserQuestionPracticeVO[];
+    searchCount?: boolean;
+    size?: number;
+    total?: number;
+  };
+
   type PageUserVO_ = {
     countId?: string;
     current?: number;
@@ -293,24 +317,15 @@ declare namespace API {
     total?: number;
   };
 
-
-
-
-
-
-
-
-
-
   type Question = {
     answer?: string;
+    answerAnalysis?: string;
     content?: string;
     createTime?: string;
     editTime?: string;
     id?: number;
     isDelete?: number;
     priority?: number;
-    answerAnalysis?: string;
     tags?: string;
     title?: string;
     updateTime?: string;
@@ -319,9 +334,9 @@ declare namespace API {
 
   type QuestionAddRequest = {
     answer?: string;
+    answerAnalysis?: string;
     content?: string;
     priority?: number;
-    answerAnalysis?: string;
     tags?: string[];
     title?: string;
   };
@@ -449,10 +464,10 @@ declare namespace API {
 
   type QuestionEditRequest = {
     answer?: string;
+    answerAnalysis?: string;
     content?: string;
     id?: number;
     priority?: number;
-    answerAnalysis?: string;
     tags?: string[];
     title?: string;
   };
@@ -476,10 +491,10 @@ declare namespace API {
 
   type QuestionUpdateRequest = {
     answer?: string;
+    answerAnalysis?: string;
     content?: string;
     id?: number;
     priority?: number;
-    answerAnalysis?: string;
     tags?: string[];
     title?: string;
   };
@@ -535,6 +550,20 @@ declare namespace API {
     userPassword?: string;
   };
 
+  type UserPracticeCalendarVO = {
+    currentStreak?: number;
+    days?: number[];
+    longestStreak?: number;
+    year?: number;
+  };
+
+  type UserPracticeStatsVO = {
+    completedCount?: number;
+    masteredCount?: number;
+    practicedCount?: number;
+    totalTimeSpent?: number;
+  };
+
   type UserQueryRequest = {
     current?: number;
     id?: number;
@@ -546,6 +575,38 @@ declare namespace API {
     userName?: string;
     userProfile?: string;
     userRole?: string;
+  };
+
+  type UserQuestionPracticeQueryRequest = {
+    current?: number;
+    masteryLevel?: number;
+    pageSize?: number;
+    questionId?: number;
+    sortField?: string;
+    sortOrder?: string;
+    status?: number;
+    userId?: number;
+  };
+
+  type UserQuestionPracticeRecordRequest = {
+    masteryLevel?: number;
+    questionId?: number;
+    status?: number;
+    timeSpent?: number;
+  };
+
+  type UserQuestionPracticeVO = {
+    createTime?: string;
+    id?: number;
+    lastPracticeTime?: string;
+    masteryLevel?: number;
+    question?: QuestionVO;
+    questionId?: number;
+    status?: number;
+    submitCount?: number;
+    timeSpent?: number;
+    updateTime?: string;
+    userId?: number;
   };
 
   type UserRegisterRequest = {
@@ -575,91 +636,5 @@ declare namespace API {
     userName?: string;
     userProfile?: string;
     userRole?: string;
-  };
-
-  type UserQuestionPractice = {
-    createTime?: string;
-    id?: number;
-    questionId?: number;
-    lastPracticeTime?: string;
-    masteryLevel?: number;
-    status?: number;
-    submitCount?: number;
-    timeSpent?: number;
-    updateTime?: string;
-    userId?: number;
-  };
-
-  type UserQuestionPracticeRecordRequest = {
-    questionId?: number;
-    status?: number;
-    masteryLevel?: number;
-    timeSpent?: number;
-  };
-
-  type UserQuestionPracticeQueryRequest = {
-    current?: number;
-    questionId?: number;
-    status?: number;
-    masteryLevel?: number;
-    pageSize?: number;
-    sortField?: string;
-    sortOrder?: string;
-  };
-
-  type UserQuestionPracticeVO = {
-    createTime?: string;
-    id?: number;
-    lastPracticeTime?: string;
-    masteryLevel?: number;
-    question?: QuestionVO;
-    questionId?: number;
-    status?: number;
-    submitCount?: number;
-    timeSpent?: number;
-    updateTime?: string;
-    userId?: number;
-  };
-
-  type UserPracticeStatsVO = {
-    completedCount?: number;
-    masteredCount?: number;
-    practicedCount?: number;
-    totalTimeSpent?: number;
-  };
-
-  type BaseResponseUserPracticeStatsVO_ = {
-    code?: number;
-    data?: UserPracticeStatsVO;
-    message?: string;
-  };
-
-  type BaseResponseUserQuestionPracticeVO_ = {
-    code?: number;
-    data?: UserQuestionPracticeVO;
-    message?: string;
-  };
-
-  type PageUserQuestionPracticeVO_ = {
-    countId?: string;
-    current?: number;
-    maxLimit?: number;
-    optimizeCountSql?: boolean;
-    orders?: OrderItem[];
-    pages?: number;
-    records?: UserQuestionPracticeVO[];
-    searchCount?: boolean;
-    size?: number;
-    total?: number;
-  };
-
-  type BaseResponsePageUserQuestionPracticeVO_ = {
-    code?: number;
-    data?: PageUserQuestionPracticeVO_;
-    message?: string;
-  };
-
-  type getQuestionPracticeStatusUsingGETParams = {
-    questionId?: number;
   };
 }

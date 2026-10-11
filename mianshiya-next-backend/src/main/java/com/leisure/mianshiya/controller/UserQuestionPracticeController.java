@@ -10,6 +10,7 @@ import com.leisure.mianshiya.model.dto.userQuestionPractice.UserQuestionPractice
 import com.leisure.mianshiya.model.dto.userQuestionPractice.UserQuestionPracticeRecordRequest;
 import com.leisure.mianshiya.model.entity.UserQuestionPractice;
 import com.leisure.mianshiya.model.entity.User;
+import com.leisure.mianshiya.model.vo.UserPracticeCalendarVO;
 import com.leisure.mianshiya.model.vo.UserPracticeStatsVO;
 import com.leisure.mianshiya.model.vo.UserQuestionPracticeVO;
 import com.leisure.mianshiya.service.UserQuestionPracticeService;
@@ -55,6 +56,17 @@ public class UserQuestionPracticeController {
     public BaseResponse<UserPracticeStatsVO> getPracticeStats(HttpServletRequest request) {
         User loginUser = userService.getLoginUser(request);
         return ResultUtils.success(userQuestionPracticeService.getUserPracticeStats(loginUser.getId()));
+    }
+
+    /**
+     * 获取年度刷题日历（打卡日期 + 连续天数）
+     *
+     * @param year 年份，为空表示当前年份
+     */
+    @GetMapping("/calendar")
+    public BaseResponse<UserPracticeCalendarVO> getPracticeCalendar(Integer year, HttpServletRequest request) {
+        User loginUser = userService.getLoginUser(request);
+        return ResultUtils.success(userQuestionPracticeService.getPracticeCalendar(loginUser.getId(), year));
     }
 
     /**
