@@ -2,7 +2,8 @@
 #
 #   只起依赖（本地 IDE 开发用）：docker compose up -d elasticsearch rabbitmq
 #   整套系统（含前后端容器）：  docker compose up -d --build
-#   docker compose ps           看各服务 health；应用要等依赖 healthy 才会启动
+#   额外起配置中心：           docker compose --profile nacos up -d nacos（默认编排不含它）
+#   docker compose ps          看各服务 health；应用要等依赖 healthy 才会启动
 #   docker compose down         停止（数据留在命名卷里，重跑不丢）
 #   docker compose down -v      连数据卷一起删，回到干净状态（会连 ES 索引一起清掉，慎用）
 #
@@ -118,6 +119,11 @@ services:
       # Dashboard 一般跑在宿主机，需要 host.docker.internal 指向网关
       SENTINEL_DASHBOARD: ${SENTINEL_DASHBOARD:-host.docker.internal:8080}
       SPRING_PROFILES_ACTIVE: ${BACKEND_PROFILE:-prod}
+      # 动态黑名单默认关：不接 Nacos 时走 BLACKLIST_IPS 的本地兜底名单，进程照常起。
+      # 要试下发：docker compose --profile nacos up -d nacos && BLACKLIST_NACOS_ENABLED=true docker compose up -d backend
+      BLACKLIST_NACOS_ENABLED: ${BLACKLIST_NACOS_ENABLED:-false}
+      # 容器之间走服务名；本机 IDE 跑后端时改用 127.0.0.1:8848
+      NACOS_SERVER_ADDR: ${NACOS_SERVER_ADDR:-nacos:8848}
     ports:
       - "${BACKEND_HOST_PORT:-8101}:8101"
     volumes:
@@ -152,6 +158,32 @@ services:
       backend:
         condition: service_healthy
 
+  nacos:
+    # 挂 profile：`docker compose --profile nacos up -d nacos` 才启动。
+    # 默认编排不拉它 —— IP 黑名单不接 Nacos 也能用本地兜底名单跑，不该为此多背一个镜像
+    image: ${NACOS_IMAGE-docker.m.daocloud.io/nacos/nacos-server:v2.1.2}
+    container_name: mianshiya-nacos
+    profiles: ["nacos"]
+    restart: unless-stopped
+    environment:
+      MODE: standalone
+      # 单机用内嵌 Derby，不依赖上面的 mysql；数据在 /home/nacos/data，挂卷让配置活过重建
+      NACOS_AUTH_ENABLE: "false"  # 只适合本地，生产必须开鉴权并配 TOKEN 密钥
+      JVM_XMS: 256m
+      JVM_XMX: 256m
+      JVM_XMN: 128m
+    ports:
+      # 2.x 客户端的 gRPC 端口 = 它看到的主端口 + 1000，改 NACOS_PORT 必须同步改 9848 那行
+      - "${NACOS_PORT:-8848}:8848"
+      - "${NACOS_GRPC_PORT:-9848}:9848"
+    volumes:
+      - nacos-data:/home/nacos/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8848/nacos/v1/console/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
 volumes:
   mysql-data:
   redis-data:
@@ -160,3 +192,5 @@ volumes:
   # Sentinel 规则文件的落盘目录（SentinelRulesManager 写 ${user.dir}/sentinel），
   # 挂卷才能让 Dashboard 上改过的规则活过一次容器重建
   backend-sentinel:
+  # Nacos 单机内嵌 Derby 的数据目录
+  nacos-data:

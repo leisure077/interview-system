@@ -78,15 +78,24 @@ class IpBlacklistTest {
     }
 
     @Test
-    void shouldParseNacosYamlAndClearOnBlank() {
+    void shouldParseNacosYamlAndKeepListWhenConfigAbsent() {
         IpBlacklist blacklist = new IpBlacklist();
         blacklist.refreshFromYaml("blackIpList:\n  - 203.0.113.66\n  - 198.51.100.7\n");
         assertTrue(blacklist.contains("203.0.113.66"));
         assertTrue(blacklist.contains("198.51.100.7"));
+
+        // 没起来 / dataId 不存在时 getConfig 返回的就是 null，这时绝不能把名单抹掉
+        blacklist.refreshFromYaml(null);
+        blacklist.refreshFromYaml("   ");
+        assertTrue(blacklist.contains("203.0.113.66"), "Nacos 不可用把兜底名单清空了");
+        // 配置里没有黑名单字段（改别的配置项时容易顺手删掉）同样保留
+        blacklist.refreshFromYaml("server:\n  port: 8101\n");
+        assertTrue(blacklist.contains("198.51.100.7"), "无关配置覆盖掉了黑名单");
+        // 推了份解析不出映射的东西也不能抛穿
+        blacklist.refreshFromYaml("just-a-string");
+        assertTrue(blacklist.contains("203.0.113.66"));
+        // 只有显式写空数组才算有意清空
         blacklist.refreshFromYaml("blackIpList: []");
         assertFalse(blacklist.contains("203.0.113.66"));
-        // 配置被清空 / 内容为空都不能抛异常，否则一次误操作就把服务搞挂
-        blacklist.refreshFromYaml(null);
-        assertFalse(blacklist.contains("198.51.100.7"));
     }
 }

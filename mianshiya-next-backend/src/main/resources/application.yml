@@ -159,15 +159,17 @@ mybatis-plus:
 # 本机开发 / 容器直连保持空列表即可；部署到同机 Nginx 反代后面时填 [127.0.0.1]
 mianshiya:
   client-ip:
-    trusted-proxies: []
+    # 逗号分隔注入：CLIENT_TRUSTED_PROXIES=127.0.0.1,::1
+    trusted-proxies: ${CLIENT_TRUSTED_PROXIES:}
   blacklist:
-    # 没接 Nacos 时的兜底名单；启用 Nacos 后由下发的配置整桶覆盖
-    ips: []
+    # 没接 Nacos 时的兜底名单；启用 Nacos 后由下发的配置整桶覆盖。
+    # 容器里用逗号分隔注入：BLACKLIST_IPS=1.2.3.4,5.6.7.8
+    ips: ${BLACKLIST_IPS:}
     # 布隆的目标误判率：bit 数和哈希个数按它和名单真实条数反推。
     # 命中布隆后还有精确集合复核，误判只是多查一次集合，不会误封
     bloom-fpp: 0.03
-    # true 才装配 NacosListener（要先把 Nacos 起起来，见 README 的 B4 小节）
-    nacos-enabled: false
+    # true 才装配 NacosListener（先在 compose 里 --profile nacos 起 Nacos，见 README 能力开关表）
+    nacos-enabled: ${BLACKLIST_NACOS_ENABLED:false}
 # 多级缓存（Caffeine 本地缓存 + Redis）
 cache:
   multi-level:
@@ -193,7 +195,7 @@ hotkey:
 # 配置中心
 nacos:
   config:
-    server-addr: 127.0.0.1:8848  # nacos 地址
+    server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}  # nacos 地址
     bootstrap:
       enable: true  # 预加载
     data-id: mianshiya # 控制台填写的 Data ID

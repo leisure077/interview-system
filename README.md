@@ -290,7 +290,7 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 | --- | --- | --- |
 | ES 兜底同步 / 三端对账定时任务 | 无（仅需避免测试期被调度） | `job/cycle/IncSyncQuestionToEs`、`job/cycle/QuestionReconciliationJob` |
 | JD HotKey 热点探测 | etcd + hotkey-worker | `config/HotKeyConfig`；默认不启用，热点判定已由 `cache/MultiLevelCache` 的进程内滑动窗口计数替代 |
-| Nacos 动态 IP 黑名单 | Nacos Server | 配置 `mianshiya.blacklist.nacos-enabled: true`（`@ConditionalOnProperty`，装配 `blackfilter/NacosListener`）；关闭时用 `mianshiya.blacklist.ips` 的本地兜底名单，进程照常启动 |
+| Nacos 动态 IP 黑名单 | Nacos Server | `docker compose --profile nacos up -d nacos` 起服务，再配 `BLACKLIST_NACOS_ENABLED=true`（`@ConditionalOnProperty`，装配 `blackfilter/NacosListener`）；关闭时用 `BLACKLIST_IPS` / `mianshiya.blacklist.ips` 的本地兜底名单，Nacos 挂了或没部署都不影响进程启动 |
 
 
 

@@ -65,11 +65,30 @@ public class IpBlacklist {
     }
 
     /**
-     * Nacos 下发的是整份 yaml，取 blackIpList 字段后整桶重建
+     * Nacos 下发的是整份 yaml，取 blackIpList 字段后整桶重建。
+     * <p>
+     * 「没拿到配置」和「拿到一份不含黑名单字段的配置」都不能当成清空：
+     * Nacos 没起来或 dataId 不存在时，getConfig 返回的就是 null，
+     * 这时如果整桶重建，兜底名单会被一份空配置抹掉，等于把所有被封的人当场放出来。
+     * 只有显式写了 {@code blackIpList: []} 才算有意清空。
      */
     public void refreshFromYaml(String configInfo) {
-        String content = StrUtil.isBlank(configInfo) ? "{}" : configInfo;
-        Map<String, Object> config = new Yaml().loadAs(content, Map.class);
+        if (StrUtil.isBlank(configInfo)) {
+            log.warn("没有从 Nacos 取到配置（服务未启动或 dataId 不存在），保留当前 {} 条名单", addresses.size());
+            return;
+        }
+        Map<String, Object> config;
+        try {
+            config = new Yaml().loadAs(configInfo, Map.class);
+        } catch (Exception e) {
+            // 推了一份不是 yaml 映射的东西（比如手写了一行文本）：不能让异常吃掉现有名单
+            log.error("Nacos 配置解析失败，保留当前 {} 条名单", addresses.size(), e);
+            return;
+        }
+        if (!config.containsKey("blackIpList")) {
+            log.warn("Nacos 配置里没有 blackIpList 字段，保留当前 {} 条名单；要清空请写 blackIpList: []", addresses.size());
+            return;
+        }
         @SuppressWarnings("unchecked")
         List<String> blackIpList = (List<String>) config.get("blackIpList");
         refresh(blackIpList, "Nacos 下发");
