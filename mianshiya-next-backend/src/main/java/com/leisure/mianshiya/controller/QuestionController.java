@@ -17,6 +17,7 @@ import com.leisure.mianshiya.common.ResultUtils;
 import com.leisure.mianshiya.constant.UserConstant;
 import com.leisure.mianshiya.exception.BusinessException;
 import com.leisure.mianshiya.exception.ThrowUtils;
+import com.leisure.mianshiya.blackfilter.IpWhitelist;
 import com.leisure.mianshiya.manager.CounterManager;
 import com.leisure.mianshiya.model.dto.question.*;
 import com.leisure.mianshiya.model.dto.questionBank.QuestionBankQueryRequest;
@@ -55,6 +56,9 @@ public class QuestionController {
 
     @Resource
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Resource
+    private IpWhitelist ipWhitelist;
 
     @Resource
     private ClientIpResolver clientIpResolver;
@@ -247,9 +251,14 @@ public class QuestionController {
         // 以 IP 作为热点参数进入资源：走 resolver 而不是 getRemoteAddr，
         // 否则部署到反向代理后面，所有用户会被聚合成同一个代理 IP 一起被限流
         String clientIp = clientIpResolver.resolve(request);
+        // 压测机 / 内部调用方在 WHITELIST_IPS 里，否则单 IP 每分钟 60 次的配额
+        // 会把 99% 的压测请求挡在门外，测出来的数字和被测系统的容量无关
+        boolean guarded = !ipWhitelist.contains(clientIp);
         Entry entry = null;
         try {
-            entry = SphU.entry(SentinelConstant.listQuestionVOByPage, EntryType.IN, 1, clientIp);
+            if (guarded) {
+                entry = SphU.entry(SentinelConstant.listQuestionVOByPage, EntryType.IN, 1, clientIp);
+            }
             // 查询数据库
             Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
             // 获取封装类

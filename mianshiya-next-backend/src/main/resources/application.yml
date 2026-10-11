@@ -170,6 +170,10 @@ mianshiya:
     bloom-fpp: 0.03
     # true 才装配 NacosListener（先在 compose 里 --profile nacos 起 Nacos，见 README 能力开关表）
     nacos-enabled: ${BLACKLIST_NACOS_ENABLED:false}
+  whitelist:
+    # 可信来源：跳过按 IP 的热点参数限流与熔断统计（压测机不加进来，测到的全是自己限流的拒绝数）。
+    # 只放松限流，不放松黑名单；逗号分隔注入：WHITELIST_IPS=127.0.0.1,10.0.0.5
+    ips: ${WHITELIST_IPS:}
 # 多级缓存（Caffeine 本地缓存 + Redis）
 cache:
   multi-level:
