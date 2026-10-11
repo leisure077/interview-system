@@ -160,6 +160,14 @@ mybatis-plus:
 mianshiya:
   client-ip:
     trusted-proxies: []
+  blacklist:
+    # 没接 Nacos 时的兜底名单；启用 Nacos 后由下发的配置整桶覆盖
+    ips: []
+    # 布隆的目标误判率：bit 数和哈希个数按它和名单真实条数反推。
+    # 命中布隆后还有精确集合复核，误判只是多查一次集合，不会误封
+    bloom-fpp: 0.03
+    # true 才装配 NacosListener（要先把 Nacos 起起来，见 README 的 B4 小节）
+    nacos-enabled: false
 # 多级缓存（Caffeine 本地缓存 + Redis）
 cache:
   multi-level:

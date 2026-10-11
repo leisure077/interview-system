@@ -1,6 +1,7 @@
 package com.leisure.mianshiya.config;
 
 import com.leisure.mianshiya.blackfilter.BlackIpFilter;
+import com.leisure.mianshiya.blackfilter.IpBlacklist;
 import com.leisure.mianshiya.utils.ClientIpResolver;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -17,9 +18,10 @@ import org.springframework.core.Ordered;
 public class BlackIpFilterConfig {
 
     @Bean
-    public FilterRegistrationBean<BlackIpFilter> blackIpFilterRegistration(ClientIpResolver clientIpResolver) {
+    public FilterRegistrationBean<BlackIpFilter> blackIpFilterRegistration(ClientIpResolver clientIpResolver,
+                                                                          IpBlacklist ipBlacklist) {
         FilterRegistrationBean<BlackIpFilter> registration =
-                new FilterRegistrationBean<>(new BlackIpFilter(clientIpResolver));
+                new FilterRegistrationBean<>(new BlackIpFilter(clientIpResolver, ipBlacklist));
         registration.setName("blackIpFilter");
         registration.addUrlPatterns("/*");
         // 排在最前面：被拉黑的来源不该再往下走限流、缓存和数据库

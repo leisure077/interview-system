@@ -11,20 +11,23 @@ import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
 
 /**
- * 全局 IP 黑名单过滤，名单由配置动态下发（见 BlackIpUtils）
+ * 全局 IP 黑名单过滤，名单见 {@link IpBlacklist}
  */
 public class BlackIpFilter implements Filter {
 
     private final ClientIpResolver clientIpResolver;
 
-    public BlackIpFilter(ClientIpResolver clientIpResolver) {
+    private final IpBlacklist ipBlacklist;
+
+    public BlackIpFilter(ClientIpResolver clientIpResolver, IpBlacklist ipBlacklist) {
         this.clientIpResolver = clientIpResolver;
+        this.ipBlacklist = ipBlacklist;
     }
 
     @Override
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain filterChain) throws IOException, ServletException {
         String clientIp = clientIpResolver.resolve((HttpServletRequest) servletRequest);
-        if (!BlackIpUtils.isBlackIp(clientIp)) {
+        if (!ipBlacklist.contains(clientIp)) {
             filterChain.doFilter(servletRequest, servletResponse);
             return;
         }

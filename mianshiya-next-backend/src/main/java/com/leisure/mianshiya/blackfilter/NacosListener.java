@@ -6,22 +6,21 @@ import com.alibaba.nacos.api.config.listener.Listener;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import javax.validation.constraints.NotNull;
 import java.util.concurrent.Executor;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Nacos 监听器
- *
+ * 订阅 Nacos 的黑名单配置变更，把新的 blackIpList 推给 {@link IpBlacklist}。
+ * <p>
+ * 装配条件是 mianshiya.blacklist.nacos-enabled=true，而不是原来的「启用前把 @Component 注释打开」：
+ * 靠改代码开关，同一个产物没法区分环境，还容易把注释漏在仓库里。
+ * 关闭时应用照常用本地兜底名单启动，Nacos 挂了或没部署都不影响进程。
  */
 @Slf4j
-// todo 取消注释开启 Nacos（须先配置 Nacos）
-//@Component
+@Component
+@ConditionalOnProperty(prefix = "mianshiya.blacklist", name = "nacos-enabled", havingValue = "true")
 public class NacosListener implements InitializingBean {
 
     @NacosInjected
@@ -33,38 +32,29 @@ public class NacosListener implements InitializingBean {
     @Value("${nacos.config.group}")
     private String group;
 
+    private final IpBlacklist ipBlacklist;
+
+    public NacosListener(IpBlacklist ipBlacklist) {
+        this.ipBlacklist = ipBlacklist;
+    }
+
     @Override
     public void afterPropertiesSet() throws Exception {
-        log.info("nacos 监听器启动");
-
+        // 首次拉取 + 注册监听是一步完成的，避免「拉到旧值」和「订阅前恰好变更」之间的窗口
         String config = configService.getConfigAndSignListener(dataId, group, 3000L, new Listener() {
-            final ThreadFactory threadFactory = new ThreadFactory() {
-                private final AtomicInteger poolNumber = new AtomicInteger(1);
-
-                @Override
-                public Thread newThread(@NotNull Runnable r) {
-                    Thread thread = new Thread(r);
-                    thread.setName("refresh-ThreadPool" + poolNumber.getAndIncrement());
-                    return thread;
-                }
-            };
-            final ExecutorService executorService = Executors.newFixedThreadPool(1, threadFactory);
-
-            // 通过线程池异步处理黑名单变化的逻辑
             @Override
             public Executor getExecutor() {
-                return executorService;
+                // 重建只是替换两个引用，交给 Nacos 的回调线程即可
+                return null;
             }
 
-            // 监听后续黑名单变化
             @Override
             public void receiveConfigInfo(String configInfo) {
-                log.info("监听到配置信息变化：{}", configInfo);
-                BlackIpUtils.rebuildBlackIp(configInfo);
+                log.info("监听到黑名单配置变化：{}", configInfo);
+                ipBlacklist.refreshFromYaml(configInfo);
             }
         });
-
-        // 初始化黑名单
-        BlackIpUtils.rebuildBlackIp(config);
+        ipBlacklist.refreshFromYaml(config);
+        log.info("Nacos 黑名单监听已启动：dataId={}, group={}", dataId, group);
     }
 }

@@ -284,13 +284,13 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 
 ### 能力开关
 
-以下能力代码已就绪，但依赖额外中间件，默认关闭（注释掉 `@Component` / `@Configuration`），本地无中间件时应用会启动失败：
+以下能力代码已就绪，但依赖额外中间件，默认关闭（多为注释掉 `@Component` / `@Configuration`，本地无中间件时应用会启动失败；IP 黑名单一项已改成配置开关，见下表）：
 
 | 能力 | 需要补的中间件 | 打开位置 |
 | --- | --- | --- |
 | ES 兜底同步 / 三端对账定时任务 | 无（仅需避免测试期被调度） | `job/cycle/IncSyncQuestionToEs`、`job/cycle/QuestionReconciliationJob` |
 | JD HotKey 热点探测 | etcd + hotkey-worker | `config/HotKeyConfig`；默认不启用，热点判定已由 `cache/MultiLevelCache` 的进程内滑动窗口计数替代 |
-| Nacos 动态 IP 黑名单 | Nacos Server | `blackfilter/NacosListener` |
+| Nacos 动态 IP 黑名单 | Nacos Server | 配置 `mianshiya.blacklist.nacos-enabled: true`（`@ConditionalOnProperty`，装配 `blackfilter/NacosListener`）；关闭时用 `mianshiya.blacklist.ips` 的本地兜底名单，进程照常启动 |
 
 
 
