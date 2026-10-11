@@ -5,7 +5,7 @@ import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.jd.platform.hotkey.client.callback.JdHotKeyStore;
+import com.leisure.mianshiya.cache.BankDetailCache;
 import com.leisure.mianshiya.common.BaseResponse;
 import com.leisure.mianshiya.common.DeleteRequest;
 import com.leisure.mianshiya.common.ErrorCode;
@@ -51,6 +51,9 @@ public class QuestionBankController {
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private BankDetailCache bankDetailCache;
 
     // region 增删改查
 
@@ -138,6 +141,10 @@ public class QuestionBankController {
 
     /**
      * 根据 id 获取题库（封装类）
+     * <p>
+     * 这是全站最热也最重的一次读：题库详情页会带出整个题目列表，题目详情页为了拿「下一题」也会再拉一次。
+     * 所以走多级缓存，缓存 key 里带上「是否关联题目列表 + 分页参数 + 版本号」，
+     * 避免把带列表的结果返回给只要基本信息的请求（原 HotKey 示例只用 bank_detail_{id} 做 key，会串数据）。
      *
      * @param questionBankQueryRequest
      * @return
@@ -147,44 +154,37 @@ public class QuestionBankController {
         ThrowUtils.throwIf(questionBankQueryRequest == null, ErrorCode.PARAMS_ERROR);
         Long id = questionBankQueryRequest.getId();
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
-
-        // todo 取消注释开启 HotKey（须确保 HotKey 依赖被打进 jar 包）
-//        // 生成 key
-//        String key = "bank_detail_" + id;
-//        // 如果是热 key
-//        if (JdHotKeyStore.isHotKey(key)) {
-//            // 从本地缓存中获取缓存值
-//            Object cachedQuestionBankVO = JdHotKeyStore.get(key);
-//            if (cachedQuestionBankVO != null) {
-//                // 如果缓存中有值，直接返回缓存的值
-//                return ResultUtils.success((QuestionBankVO) cachedQuestionBankVO);
-//            }
-//        }
-
-        // 查询数据库
-        QuestionBank questionBank = questionBankService.getById(id);
-        ThrowUtils.throwIf(questionBank == null, ErrorCode.NOT_FOUND_ERROR);
-        // 查询题库封装类
-        QuestionBankVO questionBankVO = questionBankService.getQuestionBankVO(questionBank, request);
-        // 是否要关联查询题库下的题目列表
         boolean needQueryQuestionList = questionBankQueryRequest.isNeedQueryQuestionList();
+        int current = questionBankQueryRequest.getCurrent();
+        int pageSize = questionBankQueryRequest.getPageSize();
+
+        QuestionBankVO questionBankVO = bankDetailCache.getOrLoad(id, needQueryQuestionList, current, pageSize,
+                () -> loadQuestionBankVO(id, needQueryQuestionList, current, pageSize, request));
+        ThrowUtils.throwIf(questionBankVO == null, ErrorCode.NOT_FOUND_ERROR);
+        return ResultUtils.success(questionBankVO);
+    }
+
+    /**
+     * 缓存未命中时回源：查题库基本信息，并按需关联查询题目列表
+     */
+    private QuestionBankVO loadQuestionBankVO(long questionBankId, boolean needQueryQuestionList,
+                                              int current, int pageSize, HttpServletRequest request) {
+        QuestionBank questionBank = questionBankService.getById(questionBankId);
+        if (questionBank == null) {
+            return null;
+        }
+        QuestionBankVO questionBankVO = questionBankService.getQuestionBankVO(questionBank, request);
         if (needQueryQuestionList) {
             QuestionQueryRequest questionQueryRequest = new QuestionQueryRequest();
-            questionQueryRequest.setQuestionBankId(id);
+            questionQueryRequest.setQuestionBankId(questionBankId);
             // 可以按需支持更多的题目搜索参数，比如分页
-            questionQueryRequest.setPageSize(questionBankQueryRequest.getPageSize());
-            questionQueryRequest.setCurrent(questionBankQueryRequest.getCurrent());
+            questionQueryRequest.setPageSize(pageSize);
+            questionQueryRequest.setCurrent(current);
             Page<Question> questionPage = questionService.listQuestionByPage(questionQueryRequest);
             Page<QuestionVO> questionVOPage = questionService.getQuestionVOPage(questionPage, request);
             questionBankVO.setQuestionPage(questionVOPage);
         }
-
-        // todo 取消注释开启 HotKey（须确保 HotKey 依赖被打进 jar 包）
-//        // 设置本地缓存（如果不是热 key，这个方法不会设置缓存）
-//        JdHotKeyStore.smartSet(key, questionBankVO);
-
-        // 获取封装类
-        return ResultUtils.success(questionBankVO);
+        return questionBankVO;
     }
 
     /**

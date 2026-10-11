@@ -148,7 +148,23 @@ mybatis-plus:
       logic-delete-field: isDelete # 全局逻辑删除的实体字段名
       logic-delete-value: 1 # 逻辑已删除值（默认为 1）
       logic-not-delete-value: 0 # 逻辑未删除值（默认为 0）
-# 热 key 探测
+# 多级缓存（Caffeine 本地缓存 + Redis）
+cache:
+  multi-level:
+    l1-max-size: 2048
+    # 本地缓存刻意取短 TTL：多实例之间靠它兜住广播丢失的极端情况
+    l1-ttl-seconds: 10
+    # 10 秒窗口内被访问 20 次才算热 key，只有热 key 才占用本地缓存
+    hot-threshold: 20
+    hot-window-seconds: 10
+    # 不存在的 id 也缓存 60 秒，挡住重复穿透
+    null-ttl-seconds: 60
+    # Redis TTL 的随机抖动上限，避免同批 key 同时失效
+    ttl-jitter-seconds: 300
+    lock-lease-seconds: 30
+    lock-retry-times: 40
+# 热 key 探测（京东 hotkey，默认未启用：需要额外部署 etcd + worker，
+# 启用时取消 HotKeyConfig 的 @Configuration 注释。当前由上面的本地频次统计代替）
 hotkey:
   app-name: mianshiya
   caffeine-size: 10000

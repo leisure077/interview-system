@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.leisure.mianshiya.cache.BankDetailCache;
+import com.leisure.mianshiya.cache.MultiLevelCache;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.constant.CommonConstant;
 import com.leisure.mianshiya.constant.RedisConstant;
@@ -30,8 +32,6 @@ import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.search.sort.SortBuilder;
 import org.elasticsearch.search.sort.SortBuilders;
 import org.elasticsearch.search.sort.SortOrder;
-import org.redisson.api.RBucket;
-import org.redisson.api.RedissonClient;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.elasticsearch.core.ElasticsearchRestTemplate;
@@ -49,7 +49,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -74,12 +73,15 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Resource
-    private RedissonClient redissonClient;
+    private MultiLevelCache multiLevelCache;
+
+    @Resource
+    private BankDetailCache bankDetailCache;
 
     /**
-     * 题目详情缓存过期时间（分钟），只是兜底，正常失效走写后事件清除
+     * 题目详情缓存过期时间（秒），只是兜底，正常失效走写后事件清除
      */
-    private static final long QUESTION_CACHE_TTL_MINUTES = 10;
+    private static final long QUESTION_CACHE_TTL_SECONDS = 600;
 
     /**
      * 校验数据
@@ -406,37 +408,36 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     }
 
     /**
-     * 读题目详情，优先命中 Redis 缓存
+     * 读题目详情，优先命中多级缓存
      *
      * @param questionId
      * @return
      */
     @Override
     public Question getQuestionWithCache(Long questionId) {
-        RBucket<Question> bucket = getQuestionCacheBucket(questionId);
-        Question cached = bucket.get();
-        if (cached != null) {
-            return cached;
-        }
-        Question question = this.getById(questionId);
-        if (question != null) {
-            bucket.set(question, QUESTION_CACHE_TTL_MINUTES, TimeUnit.MINUTES);
-        }
-        return question;
+        String key = RedisConstant.getQuestionDetailRedisKey(questionId);
+        return multiLevelCache.get(key, Question.class, QUESTION_CACHE_TTL_SECONDS, () -> this.getById(questionId));
     }
 
     /**
-     * 清除题目详情的 Redis 缓存
+     * 作废题目详情缓存，以及所有引用了这道题的题库详情缓存
      *
      * @param questionId
      */
     @Override
-    public void evictQuestionCache(Long questionId) {
-        getQuestionCacheBucket(questionId).delete();
-    }
-
-    private RBucket<Question> getQuestionCacheBucket(Long questionId) {
-        return redissonClient.getBucket(RedisConstant.getQuestionDetailRedisKey(questionId));
+    public void invalidateQuestionCache(Long questionId) {
+        multiLevelCache.evict(RedisConstant.getQuestionDetailRedisKey(questionId));
+        if (questionId == null) {
+            return;
+        }
+        // 题库详情会带出题目列表，标题/难度变了列表就是旧的
+        LambdaQueryWrapper<QuestionBankQuestion> wrapper = Wrappers.lambdaQuery(QuestionBankQuestion.class)
+                .select(QuestionBankQuestion::getQuestionBankId)
+                .eq(QuestionBankQuestion::getQuestionId, questionId);
+        questionBankQuestionService.list(wrapper).stream()
+                .map(QuestionBankQuestion::getQuestionBankId)
+                .distinct()
+                .forEach(bankDetailCache::refresh);
     }
 
 }

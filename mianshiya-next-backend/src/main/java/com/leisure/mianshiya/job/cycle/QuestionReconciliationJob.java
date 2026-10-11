@@ -1,6 +1,7 @@
 package com.leisure.mianshiya.job.cycle;
 
 import cn.hutool.core.collection.CollUtil;
+import com.leisure.mianshiya.cache.MultiLevelCache;
 import com.leisure.mianshiya.config.RabbitMqConfig;
 import com.leisure.mianshiya.constant.RedisConstant;
 import com.leisure.mianshiya.mapper.QuestionMapper;
@@ -8,7 +9,6 @@ import com.leisure.mianshiya.model.dto.question.QuestionEsDTO;
 import com.leisure.mianshiya.model.entity.Question;
 import lombok.extern.slf4j.Slf4j;
 import org.elasticsearch.index.query.QueryBuilders;
-import org.redisson.api.RBucket;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -49,6 +49,9 @@ public class QuestionReconciliationJob {
 
     @Resource
     private RedissonClient redissonClient;
+
+    @Resource
+    private MultiLevelCache multiLevelCache;
 
     @Resource
     private RabbitTemplate rabbitTemplate;
@@ -178,17 +181,18 @@ public class QuestionReconciliationJob {
     }
 
     /**
-     * 缓存里的行比库里旧，说明写后清除丢了或者并发回源把旧值填了回来，删掉等下一次读回源
+     * 缓存里的行比库里旧，说明写后清除丢了或者并发回源把旧值填了回来，
+     * 删掉 L2 并广播各实例清掉自己的 L1，等下一次读回源
      */
     private void evictStaleCache(Question row, Stat stat) {
-        RBucket<Question> bucket = redissonClient.getBucket(RedisConstant.getQuestionDetailRedisKey(row.getId()));
-        Question cached = bucket.get();
+        String key = RedisConstant.getQuestionDetailRedisKey(row.getId());
+        Question cached = multiLevelCache.peek(key, Question.class);
         if (cached == null || cached.getUpdateTime() == null) {
             return;
         }
         if (cached.getUpdateTime().getTime() != row.getUpdateTime().getTime()
                 || !Objects.equals(cached.getIsDelete(), row.getIsDelete())) {
-            bucket.delete();
+            multiLevelCache.evict(key);
             stat.cacheEvicted++;
             log.info("reconciliation evicted stale cache for questionId {}", row.getId());
         }

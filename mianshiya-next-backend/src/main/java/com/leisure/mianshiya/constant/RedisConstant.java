@@ -33,4 +33,44 @@ public interface RedisConstant {
     static String getQuestionDetailRedisKey(long questionId) {
         return String.format("%s:%s", QUESTION_DETAIL_REDIS_KEY_PREFIX, questionId);
     }
+
+    /**
+     * 题库详情缓存的 Redis key 前缀
+     */
+    String QUESTION_BANK_DETAIL_REDIS_KEY_PREFIX = "questionBank:detail";
+
+    /**
+     * 题库详情缓存版本号 key 前缀。
+     * <p>
+     * 题库详情按「是否带题目列表 + 分页参数」有多种 key，变更时无法枚举出全部变体去删，
+     * 所以改成把版本号拼进 key：数据一变就递增版本，旧 key 直接失去引用、等 TTL 自然回收。
+     */
+    String QUESTION_BANK_DETAIL_VERSION_KEY_PREFIX = "questionBank:detail:version";
+
+    /**
+     * 获取题库详情缓存版本号 key
+     */
+    static String getBankDetailVersionKey(long questionBankId) {
+        return String.format("%s:%s", QUESTION_BANK_DETAIL_VERSION_KEY_PREFIX, questionBankId);
+    }
+
+    /**
+     * 获取题库详情缓存的 Redis Key
+     *
+     * @param questionBankId      题库 id
+     * @param version             缓存版本号
+     * @param needQueryQuestionList 是否关联查询题目列表
+     * @param current             题目列表页号
+     * @param pageSize            题目列表页大小
+     */
+    static String getBankDetailRedisKey(long questionBankId, long version, boolean needQueryQuestionList,
+                                        long current, long pageSize) {
+        return String.format("%s:%s:v%s:%s:%s:%s", QUESTION_BANK_DETAIL_REDIS_KEY_PREFIX, questionBankId,
+                version, needQueryQuestionList, current, pageSize);
+    }
+
+    /**
+     * 本地缓存失效广播频道：任一实例删缓存后，其它实例据此清掉自己的 L1
+     */
+    String CACHE_L1_EVICT_TOPIC = "cache:l1:evict";
 }

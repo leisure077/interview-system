@@ -1,5 +1,6 @@
 package com.leisure.mianshiya.job.cycle;
 
+import com.leisure.mianshiya.cache.MultiLevelCache;
 import com.leisure.mianshiya.constant.RedisConstant;
 import com.leisure.mianshiya.esdao.QuestionEsDao;
 import com.leisure.mianshiya.mapper.QuestionMapper;
@@ -10,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.redisson.api.RBucket;
 import org.redisson.api.RedissonClient;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,7 +20,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import javax.annotation.Resource;
 import java.util.Date;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 三端对账任务：分别制造 ES 缺文档、ES 文档陈旧、ES 多余文档、Redis 缓存陈旧四种漂移，验证都能收敛
@@ -42,6 +41,9 @@ public class QuestionReconciliationJobTest {
     private RedissonClient redissonClient;
 
     @Resource
+    private MultiLevelCache multiLevelCache;
+
+    @Resource
     private QuestionMapper questionMapper;
 
     @Resource
@@ -57,6 +59,7 @@ public class QuestionReconciliationJobTest {
         ReflectionTestUtils.setField(job, "questionMapper", questionMapper);
         ReflectionTestUtils.setField(job, "elasticsearchRestTemplate", elasticsearchRestTemplate);
         ReflectionTestUtils.setField(job, "redissonClient", redissonClient);
+        ReflectionTestUtils.setField(job, "multiLevelCache", multiLevelCache);
         ReflectionTestUtils.setField(job, "rabbitTemplate", rabbitTemplate);
         question = questionService.list().get(0);
     }
@@ -111,30 +114,33 @@ public class QuestionReconciliationJobTest {
 
     @Test
     void evictsStaleRedisCache() {
-        RBucket<Question> bucket = redissonClient.getBucket(RedisConstant.getQuestionDetailRedisKey(question.getId()));
+        String key = RedisConstant.getQuestionDetailRedisKey(question.getId());
+        multiLevelCache.evict(key);
+        // 模拟缓存里还停在旧版本（写后清除丢了 / 并发回源填了旧值）
         Question stale = new Question();
         stale.setId(question.getId());
         stale.setTitle("旧标题");
         stale.setIsDelete(0);
         stale.setUpdateTime(new Date(0));
-        bucket.set(stale, 10, TimeUnit.MINUTES);
+        Assertions.assertNotNull(multiLevelCache.get(key, Question.class, 600, () -> stale));
 
         job.run();
 
-        Assertions.assertFalse(bucket.isExists(), "比库里旧的详情缓存必须被清掉");
+        Assertions.assertNull(multiLevelCache.peek(key, Question.class), "比库里旧的详情缓存必须被清掉");
     }
 
     @Test
     void keepsFreshCacheAndConsistentDocs() throws InterruptedException {
+        String key = RedisConstant.getQuestionDetailRedisKey(question.getId());
         // 先清掉再回源，保证缓存里是库里当前的行
-        questionService.evictQuestionCache(question.getId());
+        questionService.invalidateQuestionCache(question.getId());
         Assertions.assertNotNull(questionService.getQuestionWithCache(question.getId()));
-        RBucket<Question> bucket = redissonClient.getBucket(RedisConstant.getQuestionDetailRedisKey(question.getId()));
-        Assertions.assertTrue(bucket.isExists(), "回源后应写入缓存");
+        Assertions.assertNotNull(multiLevelCache.peek(key, Question.class), "回源后应写入缓存");
 
         job.run();
 
-        Assertions.assertTrue(bucket.isExists(), "一致的缓存不该被清理，否则对账等于把缓存打空");
+        Assertions.assertNotNull(multiLevelCache.peek(key, Question.class),
+                "一致的缓存不该被清理，否则对账等于把缓存打空");
         awaitDoc(question.getId(), true);
         Assertions.assertEquals(question.getUpdateTime().getTime(), peekDoc(question.getId()).getTime(),
                 "对账不应改动已一致文档的版本");

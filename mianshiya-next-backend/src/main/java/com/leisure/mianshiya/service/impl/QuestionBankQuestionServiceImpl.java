@@ -1,11 +1,13 @@
 package com.leisure.mianshiya.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.leisure.mianshiya.cache.BankDetailCache;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.constant.CommonConstant;
 import com.leisure.mianshiya.exception.BusinessException;
@@ -35,7 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -63,6 +67,9 @@ public class QuestionBankQuestionServiceImpl extends ServiceImpl<QuestionBankQue
 
     @Resource
     private QuestionBankService questionBankService;
+
+    @Resource
+    private BankDetailCache bankDetailCache;
 
     /**
      * 校验数据
@@ -328,5 +335,75 @@ public class QuestionBankQuestionServiceImpl extends ServiceImpl<QuestionBankQue
         }
     }
 
+    // region 题库详情缓存失效
 
+    /**
+     * 关联关系一变，「题库详情 + 它带出的题目列表」就是脏数据。
+     * 这里直接重写 MyBatis-Plus 的写方法，覆盖后台全部入口（单条增删改、批量增删），
+     * 比在每个调用点各补一句更不容易漏。
+     */
+    @Override
+    public boolean save(QuestionBankQuestion entity) {
+        boolean result = super.save(entity);
+        if (result) {
+            bankDetailCache.refresh(entity.getQuestionBankId());
+        }
+        return result;
+    }
+
+    @Override
+    public boolean saveBatch(Collection<QuestionBankQuestion> entityList) {
+        boolean result = super.saveBatch(entityList);
+        if (result) {
+            entityList.stream()
+                    .map(QuestionBankQuestion::getQuestionBankId)
+                    .distinct()
+                    .forEach(bankDetailCache::refresh);
+        }
+        return result;
+    }
+
+    @Override
+    public boolean updateById(QuestionBankQuestion entity) {
+        // 编辑请求未必带 questionBankId，拿不到就以库里的旧记录为准
+        Long questionBankId = entity.getQuestionBankId() != null
+                ? entity.getQuestionBankId()
+                : questionBankIdOfRelation(entity.getId());
+        boolean result = super.updateById(entity);
+        if (result) {
+            bankDetailCache.refresh(questionBankId);
+        }
+        return result;
+    }
+
+    @Override
+    public boolean removeById(Serializable id) {
+        Long questionBankId = questionBankIdOfRelation(id);
+        boolean result = super.removeById(id);
+        if (result) {
+            bankDetailCache.refresh(questionBankId);
+        }
+        return result;
+    }
+
+    @Override
+    public boolean remove(Wrapper<QuestionBankQuestion> queryWrapper) {
+        // 先查出受影响的题库：删完之后再问关系表已经问不到了
+        List<Long> questionBankIds = this.list(queryWrapper).stream()
+                .map(QuestionBankQuestion::getQuestionBankId)
+                .distinct()
+                .collect(Collectors.toList());
+        boolean result = super.remove(queryWrapper);
+        if (result) {
+            questionBankIds.forEach(bankDetailCache::refresh);
+        }
+        return result;
+    }
+
+    private Long questionBankIdOfRelation(Serializable id) {
+        QuestionBankQuestion oldQuestionBankQuestion = this.getById(id);
+        return oldQuestionBankQuestion == null ? null : oldQuestionBankQuestion.getQuestionBankId();
+    }
+
+    // endregion
 }

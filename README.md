@@ -65,7 +65,7 @@ MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和�
 | 服务 | 端口 | 用途 |
 | --- | --- | --- |
 | MySQL | 3308 | 业务库 `mianshiya`，含 ES 同步水位线表 |
-| Redis | 6379 | 题目详情缓存、签到 BitMap、Redisson 分布式锁 |
+| Redis | 6379 | 两级缓存的 L2、签到 BitMap、Redisson 分布式锁 |
 | Elasticsearch | 9200 | 题目检索，索引由应用按 `@Document` 自动创建，自带 IK 中文分词 |
 | RabbitMQ | 5672 / 15672 | 题目变更事件同步 ES，管理台 guest/guest |
 
@@ -120,6 +120,37 @@ curl -s -u guest:guest http://localhost:15672/api/queues/%2F   # 两个同步队
 
 端到端测试：`./mvnw test -Dtest=QuestionSyncMqTest`（覆盖新增、改名、逻辑删除镜像到 ES，以及消息重放不产生额外文档）
 
+### 5）题库详情多级缓存
+
+被读得最多的是题库详情（`GET /api/questionBank/get/vo`）：一次请求要把题库、题目列表、出题人拼起来，不缓存时打 6 条 SQL。
+`cache/MultiLevelCache` 给题库详情和题目详情加了 Caffeine 本地缓存（L1，只装判热的 key）+ Redis（L2，存纯 JSON 字符串）两级缓存，
+参数在 `application.yml` 的 `cache.multi-level`：
+
+| 参数 | 默认 | 作用 |
+| --- | --- | --- |
+| `l1-max-size` / `l1-ttl-seconds` | 2048 / 10s | 本地缓存容量与 TTL；TTL 刻意取短，用来兜住失效广播丢失的极端情况 |
+| `hot-threshold` / `hot-window-seconds` | 20 / 10s | 判热阈值：进程内滑动窗口计数，达标的 key 才升级到 L1 |
+| `null-ttl-seconds` | 60s | 查不到的 id 写入 `__NULL__` 占位，挡住反复探测同一个不存在 id 的穿透流量 |
+| `ttl-jitter-seconds` | 300s | L2 过期时间叠加随机抖动，避免同批 key 同一秒集体失效造成雪崩 |
+| `lock-lease-seconds` / `lock-retry-times` | 30 / 40 | 未命中时用 Redisson 锁单飞回源，没抢到锁的线程最多等 40 × 50ms 再读 L2，防击穿 |
+
+失效链路：题目内容变更、题目增删、题库编辑 / 删除都会作废缓存。题库详情有「是否带题目列表 × 分页参数」多种缓存变体，
+没法枚举删干净，所以 key 里带版本号（`questionBank:detail:{id}:v{version}:...`）——数据一变就 `INCR` 版本，
+旧 key 整体失去引用、等自己的 TTL 回收；同时经 `cache:l1:evict` 频道广播，让各实例清掉自己的 L1。
+
+没有启用京东 hotkey：它要额外部署 etcd + hotkey-worker 两个组件才能把判定结果推回客户端，代价大于单机判热损失的精度，
+而多实例各自判热的结果本来就是每台机器缓存自己最热的那批 key。
+
+验证（本机实测：冷读约 170ms / 6 条 SQL，热读约 30ms / 0 条 SQL，两次响应体一致）：
+
+```bash
+curl -s -o /dev/null -w "cold=%{time_total}s\n" "http://localhost:8101/api/questionBank/get/vo?id=1&needQueryQuestionList=true&pageSize=200"
+curl -s -o /dev/null -w "warm=%{time_total}s\n" "http://localhost:8101/api/questionBank/get/vo?id=1&needQueryQuestionList=true&pageSize=200"
+redis-cli -n 1 keys 'questionBank:detail*'      # 每个「版本 + 分页参数」组合一个 key，值是纯 JSON
+```
+
+测试：`./mvnw test -Dtest='MultiLevelCacheTest,BankDetailCacheTest'`（覆盖 `Page<QuestionVO>` 的 JSON 往返、空值占位、并发单飞回源、热点升级、TTL 抖动，以及题库 / 关联表 / 题目写入是否真的让缓存失效）
+
 
 ## 项目收获
 
@@ -148,6 +179,7 @@ curl -s -u guest:guest http://localhost:15672/api/queues/%2F   # 两个同步队
 - MySQL 数据库 + MyBatis-Plus 框架 + MyBatis X
 - Redis 分布式缓存（Redisson）
 - Redission 分布式锁 + BitMap + BloomFilter
+- ⭐️ Caffeine + Redis 两级缓存（进程内判热 + 空值占位防穿透 + 锁单飞防击穿 + TTL 抖动防雪崩 + 版本号失效 + pub/sub 广播清 L1）
 - ⭐️ Elasticsearch 搜索引擎（IK 中文分词）
 - ⭐️ RabbitMQ 事件驱动数据同步（死信队列 + 水位线定时任务兜底）
 - ⭐️ Druid 数据库连接池 + 并发编程
@@ -162,7 +194,7 @@ curl -s -u guest:guest http://localhost:15672/api/queues/%2F   # 两个同步队
 | 能力 | 需要补的中间件 | 打开位置 |
 | --- | --- | --- |
 | ES 兜底同步 / 三端对账定时任务 | 无（仅需避免测试期被调度） | `job/cycle/IncSyncQuestionToEs`、`job/cycle/QuestionReconciliationJob` |
-| JD HotKey 热点探测 | etcd + hotkey-worker | `config/HotKeyConfig`、`QuestionBankController.getQuestionBankVOById` |
+| JD HotKey 热点探测 | etcd + hotkey-worker | `config/HotKeyConfig`；默认不启用，热点判定已由 `cache/MultiLevelCache` 的进程内滑动窗口计数替代 |
 | Nacos 动态 IP 黑名单 | Nacos Server | `blackfilter/NacosListener` |
 
 

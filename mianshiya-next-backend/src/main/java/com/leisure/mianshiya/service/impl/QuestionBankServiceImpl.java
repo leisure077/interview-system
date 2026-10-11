@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.leisure.mianshiya.cache.BankDetailCache;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.constant.CommonConstant;
 import com.leisure.mianshiya.exception.ThrowUtils;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +41,30 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private BankDetailCache bankDetailCache;
+
+    /**
+     * 题库自身被编辑或删除时，作废它的详情缓存（递增版本号，旧 key 整体失去引用）
+     */
+    @Override
+    public boolean updateById(QuestionBank entity) {
+        boolean result = super.updateById(entity);
+        if (result) {
+            bankDetailCache.refresh(entity.getId());
+        }
+        return result;
+    }
+
+    @Override
+    public boolean removeById(Serializable id) {
+        boolean result = super.removeById(id);
+        if (result && id instanceof Number) {
+            bankDetailCache.refresh(((Number) id).longValue());
+        }
+        return result;
+    }
 
     /**
      * 校验数据

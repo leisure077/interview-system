@@ -11,7 +11,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import javax.annotation.Resource;
 
 /**
- * 题目变更后的下游动作：清 Redis 详情缓存、投递 ES 同步消息
+ * 题目变更后的下游动作：作废相关缓存、投递 ES 同步消息
  */
 @Component
 @Slf4j
@@ -28,7 +28,7 @@ public class QuestionChangeEventListener {
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onQuestionChanged(Long questionId) {
-        questionService.evictQuestionCache(questionId);
+        questionService.invalidateQuestionCache(questionId);
         log.info("send question sync message, questionId {}", questionId);
         rabbitTemplate.convertAndSend(RabbitMqConfig.QUESTION_SYNC_EXCHANGE,
                 RabbitMqConfig.QUESTION_SYNC_ROUTING_KEY, questionId);

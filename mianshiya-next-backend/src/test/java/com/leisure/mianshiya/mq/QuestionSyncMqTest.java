@@ -1,5 +1,6 @@
 package com.leisure.mianshiya.mq;
 
+import com.leisure.mianshiya.cache.MultiLevelCache;
 import com.leisure.mianshiya.config.RabbitMqConfig;
 import com.leisure.mianshiya.constant.RedisConstant;
 import com.leisure.mianshiya.esdao.QuestionEsDao;
@@ -9,15 +10,12 @@ import com.leisure.mianshiya.service.QuestionService;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.redisson.api.RBucket;
-import org.redisson.api.RedissonClient;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 
 import javax.annotation.Resource;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 /**
@@ -40,7 +38,7 @@ public class QuestionSyncMqTest {
     private RabbitAdmin rabbitAdmin;
 
     @Resource
-    private RedissonClient redissonClient;
+    private MultiLevelCache multiLevelCache;
 
     private static final String TITLE_PREFIX = "MQ端到端验证-";
 
@@ -82,10 +80,23 @@ public class QuestionSyncMqTest {
         Assertions.assertEquals(0, messageCount(RabbitMqConfig.QUESTION_SYNC_DEAD_QUEUE));
 
         // 同一个变更事件还要负责让详情缓存失效
-        RBucket<Question> cacheBucket = redissonClient.getBucket(RedisConstant.getQuestionDetailRedisKey(questionId));
-        cacheBucket.set(question, 10, TimeUnit.MINUTES);
+        String cacheKey = RedisConstant.getQuestionDetailRedisKey(questionId);
+        multiLevelCache.evict(cacheKey);
+        Assertions.assertNotNull(multiLevelCache.get(cacheKey, Question.class, 600, () -> question),
+                "读一次后详情应落到缓存里");
         applicationEventPublisher.publishEvent(questionId);
-        Assertions.assertFalse(cacheBucket.isExists(), "题目变更后详情缓存必须被清掉");
+        awaitCacheEvicted(cacheKey);
+    }
+
+    /**
+     * 清缓存发生在消费端之前（监听器里同步执行），但仍要留出异步投递的余量
+     */
+    private void awaitCacheEvicted(String cacheKey) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
+        while (System.currentTimeMillis() < deadline && multiLevelCache.peek(cacheKey, Question.class) != null) {
+            Thread.sleep(100);
+        }
+        Assertions.assertNull(multiLevelCache.peek(cacheKey, Question.class), "题目变更后详情缓存必须被清掉");
     }
 
     private int messageCount(String queueName) {

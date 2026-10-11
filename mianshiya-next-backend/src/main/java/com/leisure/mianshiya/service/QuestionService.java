@@ -76,7 +76,7 @@ public interface QuestionService extends IService<Question> {
     void batchDeleteQuestions(List<Long> questionIdList);
 
     /**
-     * 读题目详情，优先命中 Redis 缓存
+     * 读题目详情，优先命中多级缓存（本地 + Redis）
      *
      * @param questionId
      * @return 题目不存在时返回 null
@@ -84,9 +84,10 @@ public interface QuestionService extends IService<Question> {
     Question getQuestionWithCache(Long questionId);
 
     /**
-     * 清除题目详情的 Redis 缓存
+     * 题目变更后作废缓存：题目详情本身，以及所有引用了这道题的题库详情
+     * （题库详情会带出题目列表，标题/难度改了列表就是脏的）
      *
      * @param questionId
      */
-    void evictQuestionCache(Long questionId);
+    void invalidateQuestionCache(Long questionId);
 }
