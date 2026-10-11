@@ -1,0 +1,21 @@
+.ai-explain-body {
+  position: relative;
+  min-height: 24px;
+}
+
+/* 打字机光标：只有还在收流的时候出现，让用户知道这段没结束 */
+.ai-explain-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 16px;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: #1677ff;
+  animation: ai-explain-blink 0.9s steps(2, start) infinite;
+}
+
+@keyframes ai-explain-blink {
+  to {
+    visibility: hidden;
+  }
+}

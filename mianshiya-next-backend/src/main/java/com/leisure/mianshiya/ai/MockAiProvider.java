@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.util.function.Consumer;
+
 /**
  * 本地 mock provider：不调用任何外部服务，按提示词生成一段稳定的占位讲解。
  * <p>
@@ -19,6 +21,11 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(prefix = "mianshiya.ai", name = "provider", havingValue = "mock", matchIfMissing = true)
 public class MockAiProvider implements AiProvider {
+
+    /**
+     * 模拟模型出字的间隔，只影响首屏观感和流式测试，不影响结果内容
+     */
+    private static final long CHUNK_DELAY_MILLIS = 40L;
 
     @Override
     public String providerName() {
@@ -38,6 +45,28 @@ public class MockAiProvider implements AiProvider {
         int outputTokens = estimateTokens(content);
         log.info("mock provider 生成讲解：subject={}, 估算 token 输入 {} 输出 {}", subject, inputTokens, outputTokens);
         return new AiReply(content, inputTokens, outputTokens);
+    }
+
+    /**
+     * 刻意在块与块之间等一会儿：真实模型的增量是「一秒来一截」，本地一次给完的话，
+     * SSE、前端渲染、超时与中断这些只有在时间差里才会暴露的问题就全都测不到。
+     */
+    @Override
+    public AiReply stream(AiPrompt prompt, Consumer<String> onChunk) {
+        AiReply reply = complete(prompt);
+        for (String chunk : AiStreamChunker.split(reply.getContent())) {
+            onChunk.accept(chunk);
+            sleepQuietly(CHUNK_DELAY_MILLIS);
+        }
+        return reply;
+    }
+
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**

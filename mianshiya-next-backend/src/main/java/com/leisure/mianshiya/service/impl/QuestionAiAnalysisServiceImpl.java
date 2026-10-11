@@ -2,10 +2,12 @@ package com.leisure.mianshiya.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.leisure.mianshiya.ai.AiProperties;
+import com.leisure.mianshiya.ai.AiPrompt;
 import com.leisure.mianshiya.ai.AiPromptFactory;
+import com.leisure.mianshiya.ai.AiProperties;
 import com.leisure.mianshiya.ai.AiProvider;
 import com.leisure.mianshiya.ai.AiReply;
+import com.leisure.mianshiya.ai.AiStreamChunker;
 import com.leisure.mianshiya.cache.MultiLevelCache;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.constant.RedisConstant;
@@ -20,6 +22,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 题目 AI 讲解服务。
@@ -53,7 +57,36 @@ public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysi
         String promptVersion = aiPromptFactory.promptVersion();
         String key = RedisConstant.getQuestionExplainRedisKey(question.getId(), promptVersion);
         return multiLevelCache.get(key, QuestionAiAnalysisVO.class, aiProperties.getExplainCacheTtlSeconds(),
-                () -> loadFromDbOrGenerate(question, promptVersion));
+                () -> loadFromDbOrGenerate(question, promptVersion, null));
+    }
+
+    /**
+     * 流式读讲解。回源逻辑与非流式完全共用，只在两处不同：
+     * <ol>
+     *   <li>真的要生成时改调 provider.stream，模型出一点就往前推一点；</li>
+     *   <li>命中缓存 / 库里已有结果时，把同一份正文按同一个切块器回放，前端不用区分两种节奏。</li>
+     * </ol>
+     * 客户端中途断开也不会省掉这次生成 —— 段落发不出去但生成本身照常跑完并落库，
+     * 因为额度已经花了， abort 只会让下一个人再花一遍。
+     */
+    @Override
+    public QuestionAiAnalysisVO streamExplain(Question question, Consumer<String> onChunk) {
+        ThrowUtils.throwIf(question == null || question.getId() == null, ErrorCode.PARAMS_ERROR, "题目不能为空");
+        String promptVersion = aiPromptFactory.promptVersion();
+        String key = RedisConstant.getQuestionExplainRedisKey(question.getId(), promptVersion);
+        // 回源里只要吐过段落就不用再回放；命中缓存时 loader 根本不会执行，这个标记也就不会被置上
+        AtomicBoolean chunked = new AtomicBoolean(false);
+        Consumer<String> markAndSend = chunk -> {
+            chunked.set(true);
+            onChunk.accept(chunk);
+        };
+        QuestionAiAnalysisVO vo = multiLevelCache.get(key, QuestionAiAnalysisVO.class,
+                aiProperties.getExplainCacheTtlSeconds(),
+                () -> loadFromDbOrGenerate(question, promptVersion, markAndSend));
+        if (vo != null && !chunked.get()) {
+            AiStreamChunker.forEach(vo.getContent(), onChunk);
+        }
+        return vo;
     }
 
     @Override
@@ -71,15 +104,22 @@ public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysi
     }
 
     /**
-     * 数据库有当前版本的结果就直接用，没有才真的生成一次并落库
+     * 数据库有当前版本的结果就直接用，没有才真的生成一次并落库。
+     * onChunk 为 null 表示非流式读；不为 null 时，已有结果按块回放、新生成按块外推。
      */
-    QuestionAiAnalysisVO loadFromDbOrGenerate(Question question, String promptVersion) {
+    QuestionAiAnalysisVO loadFromDbOrGenerate(Question question, String promptVersion, Consumer<String> onChunk) {
         QuestionAiAnalysis existing = queryByQuestionAndVersion(question.getId(), promptVersion);
         if (existing != null) {
-            return QuestionAiAnalysisVO.objToVo(existing);
+            QuestionAiAnalysisVO cachedVo = QuestionAiAnalysisVO.objToVo(existing);
+            if (onChunk != null) {
+                AiStreamChunker.forEach(cachedVo.getContent(), onChunk);
+            }
+            return cachedVo;
         }
         long start = System.currentTimeMillis();
-        AiReply reply = aiProvider.complete(aiPromptFactory.build(question));
+        AiPrompt prompt = aiPromptFactory.build(question);
+        // 非流式等整段返回；流式边出边推，返回的是聚合好的完整结果
+        AiReply reply = onChunk == null ? aiProvider.complete(prompt) : aiProvider.stream(prompt, onChunk);
         long costMs = System.currentTimeMillis() - start;
 
         QuestionAiAnalysis generated = new QuestionAiAnalysis();
@@ -96,7 +136,9 @@ public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysi
             ThrowUtils.throwIf(!saved, ErrorCode.OPERATION_ERROR, "AI 讲解落库失败");
         } catch (DuplicateKeyException e) {
             // 单飞锁的租约 30 秒，比一次慢生成短时，两个实例会同时走到这里；谁先落库算谁，
-            // 后到的直接复用已落库的结果，不留两份账
+            // 后到的直接复用已落库的结果，不留两份账。
+            // 流式路径下此刻段落已经推给客户端了，不再补发：真实模型两次输出本就不同，
+            // 重推只会把前端正文打乱，下一位读者拿到的才是库里这份
             QuestionAiAnalysis concurrent = queryByQuestionAndVersion(question.getId(), promptVersion);
             ThrowUtils.throwIf(concurrent == null, ErrorCode.OPERATION_ERROR, "AI 讲解落库冲突后仍查不到结果");
             log.warn("题目 {} 的 AI 讲解被并发重复生成，复用先落库的那份", question.getId());

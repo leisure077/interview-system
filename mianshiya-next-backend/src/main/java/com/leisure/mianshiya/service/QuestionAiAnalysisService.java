@@ -3,6 +3,8 @@ package com.leisure.mianshiya.service;
 import com.leisure.mianshiya.model.entity.Question;
 import com.leisure.mianshiya.model.vo.QuestionAiAnalysisVO;
 
+import java.util.function.Consumer;
+
 /**
  * 题目 AI 讲解
  */
@@ -15,6 +17,18 @@ public interface QuestionAiAnalysisService {
      * @return 讲解视图
      */
     QuestionAiAnalysisVO getExplainVO(Question question);
+
+    /**
+     * 流式读讲解：每产出一段就回调一次 onChunk，返回时全部段落已经给完。
+     * <p>
+     * 只有「缓存和库里都没有」的那一次真的调模型；已生成的结果按同样的切块节奏回放，
+     * 所以第二次及以后的访问不产生任何模型费用。
+     *
+     * @param question 题目实体
+     * @param onChunk  段落回调，内容拼接起来与完整讲解逐字相同
+     * @return 完整讲解视图，给收尾事件带上 provider、token 这类成本信息
+     */
+    QuestionAiAnalysisVO streamExplain(Question question, Consumer<String> onChunk);
 
     /**
      * 题目内容变更后作废讲解：清缓存并删掉当前提示词版本已落库的那份，

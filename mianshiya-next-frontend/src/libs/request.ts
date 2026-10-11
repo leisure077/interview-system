@@ -16,6 +16,15 @@ function resolveBaseUrl(): string {
   return process.env.NODE_ENV === "production" ? PROD_BASE_URL : DEV_BASE_URL;
 }
 
+/**
+ * 浏览器侧的后端地址。
+ * SSE 用的是 EventSource，不走 axios 实例，但必须用同一套地址解析 ——
+ * 否则容器部署时浏览器会去连 compose 内部的服务名，只在服务端渲染时能用。
+ */
+export function resolveBrowserBaseUrl(): string {
+  return process.env.NODE_ENV === "production" ? PROD_BASE_URL : DEV_BASE_URL;
+}
+
 const myAxios = axios.create({
   baseURL: resolveBaseUrl(),
   timeout: 10000,

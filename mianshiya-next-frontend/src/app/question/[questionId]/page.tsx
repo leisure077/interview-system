@@ -2,6 +2,7 @@
 import { getQuestionVoByIdUsingGet } from "@/api/questionController";
 import QuestionCard from "@/components/QuestionCard";
 import PracticeControls from "@/components/PracticeControls";
+import QuestionAiExplain from "@/components/QuestionAiExplain";
 import "./index.css";
 
 /**
@@ -34,6 +35,7 @@ export default async function QuestionPage({
     <div id="questionPage">
       <QuestionCard question={question} />
       <PracticeControls questionId={questionId} />
+      <QuestionAiExplain questionId={questionId} />
     </div>
   );
 }

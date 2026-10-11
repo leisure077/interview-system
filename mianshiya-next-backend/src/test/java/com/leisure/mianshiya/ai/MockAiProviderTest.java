@@ -2,6 +2,9 @@ package com.leisure.mianshiya.ai;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -44,5 +47,49 @@ class MockAiProviderTest {
         assertTrue(reply.getOutputTokens() > 0);
         assertEquals("mock", provider.providerName());
         assertEquals("local-template", provider.modelCode());
+    }
+
+    @Test
+    void shouldStreamTheSameTextItWouldReturnWhole() {
+        AiPrompt prompt = new AiPrompt("角色约束", "题目：如何设计一个秒杀系统\n参考题解：（无）");
+        List<String> chunks = new ArrayList<>();
+        AiReply streamed = provider.stream(prompt, chunks::add);
+
+        // 流式给出去的内容必须和落库的整段逐字相同，否则缓存里存的是 A、用户看到的是 B
+        assertEquals(streamed.getContent(), String.join("", chunks));
+        assertTrue(chunks.size() > 1, "一次给完整段等于没有流式，前端渲染逻辑测不到");
+    }
+
+    @Test
+    void shouldFallBackToOneShotWhenProviderDoesNotStream() {
+        AiPrompt prompt = new AiPrompt("角色约束", "题目：只支持整段返回的 provider");
+        List<String> chunks = new ArrayList<>();
+        // 只实现 complete 的实现类要能直接用默认 stream，退化成整段给出而不是报错
+        AiProvider oneShotOnly = new OneShotProvider();
+        AiReply reply = oneShotOnly.stream(prompt, chunks::add);
+
+        assertEquals(1, chunks.size());
+        assertEquals(reply.getContent(), chunks.get(0));
+    }
+
+    /**
+     * 模拟一个没有流式能力的 provider：只实现 complete
+     */
+    private static final class OneShotProvider implements AiProvider {
+
+        @Override
+        public String providerName() {
+            return "one-shot";
+        }
+
+        @Override
+        public String modelCode() {
+            return "test";
+        }
+
+        @Override
+        public AiReply complete(AiPrompt prompt) {
+            return new AiReply("整段返回，没有增量", 3, 5);
+        }
     }
 }
