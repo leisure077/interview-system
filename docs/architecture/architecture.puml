@@ -41,7 +41,7 @@ package "4 加速层 Acceleration" as L4 {
 
 package "5 领域层 Domain" as L5 {
   [QuestionService / QuestionBankService\nUserService（BitMap 年度打卡）\nPostService] as DOM
-  [QuestionAiAnalysisService\n命中 question_ai_analysis 直接返回\n熔断时 buildStaticAnswer 回落题库自带题解\nAiProvider 目前只有 MockAiProvider] as AI
+  [QuestionAiAnalysisService\n命中 question_ai_analysis 直接返回\n熔断时 buildStaticAnswer 回落题库自带题解\nAiProvider = MockAiProvider（默认）/ GeminiAiProvider] as AI
 }
 
 package "6 存储与派生层 Storage" as L6 {
