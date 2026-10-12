@@ -27,7 +27,9 @@ BASE = os.environ.get("AI_CHECK_BASE", "http://127.0.0.1:8101") + "/api"
 # 与 AiPromptFactory 保持一致：单字段上限 2000 字，且只把 title/tags/answer/answerAnalysis 喂给模型
 MAX_FIELD_CHARS = 2000
 OUT_JSON = os.path.join(os.environ.get("TEMP", "/tmp"), "ai_quality_outputs.json")
-REAL_JSON = os.path.join(os.environ.get("TEMP", "/tmp"), "ai_quality_real_outputs.json")
+# 换模型跑第二轮时会覆盖上一轮样本（3.8-flash 被限流只剩 1 条就是这么丢的），所以给个开关
+REAL_JSON = os.environ.get("AI_REAL_JSON") or os.path.join(
+    os.environ.get("TEMP", "/tmp"), "ai_quality_real_outputs.json")
 # 与 AiPromptFactory.SYSTEM_PROMPT 逐字一致
 SYSTEM_PROMPT = "\n".join([
     "你是资深程序员面试讲师，为一道题补充「参考题解之外的讲解」。",
