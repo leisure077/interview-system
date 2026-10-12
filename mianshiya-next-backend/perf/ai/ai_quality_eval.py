@@ -199,12 +199,24 @@ def ngrams(text, n=4):
 
 
 def bullet_count(content):
-    """只数最外层列表项，'-'/'*' 和 '1.'/'1、' 都算一条。
+    """只数「要点」那一节里的最外层列表项，'-'/'*' 和 '1.'/'1、' 都算一条。
 
     真实模型默认吐编号列表、mock 模板吐 '-'，只认 '-' 会把前者的要点判成 0；
     只数最小缩进那一层，避免「1 个大点带 2 个小点」被算成 3 条要点。
+    5 条上限只加在要点上，追问方向照常要列 3 条；整篇一起数会把合规的输出
+    判成超纲（lite 模型 20 题实测全被算成 7-9 条）。没有要点标题就退回整篇。
     """
-    indents = [len(line) - len(line.lstrip()) for line in content.splitlines()
+    section, inside = [], False
+    for line in content.splitlines():
+        if line.lstrip().startswith("#"):
+            if inside:
+                break
+            inside = "要点" in line
+            continue
+        if inside:
+            section.append(line)
+    lines = section if any(l.strip() for l in section) else content.splitlines()
+    indents = [len(line) - len(line.lstrip()) for line in lines
                if re.match(r"^\s*(?:[-*+]|\d+[.、)])\s+", line)]
     if not indents:
         return 0
