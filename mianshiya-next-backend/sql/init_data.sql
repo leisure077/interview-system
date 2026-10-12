@@ -1,5 +1,8 @@
 -- 初始数据
 use mianshiya;
+-- 客户端不指定字符集时按系统 locale 猜（Windows 控制台猜 gbk、容器里猜 latin1），
+-- 猜错就把 UTF-8 字节当单字节码页二次编码存进 utf8mb4 列，中文标题一路花到底
+SET NAMES utf8mb4;
 
 -- 用户表初始数据（密码是 12345678）
 INSERT INTO user (id, userAccount, userPassword, unionId, mpOpenId, userName, userAvatar, userProfile, userRole)
