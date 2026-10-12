@@ -166,8 +166,7 @@ UDP 没这个问题：每个数据报边界保留，但代价是可能整包丢�
 
 **四种边界方案**：
 1. **定长**：每条消息固定 N 字节，不足补齐。实现最简单，但浪费且限制内容长度，实际只用于极固定的场景（如某些硬件协议）。
-2. **分隔符**：用特殊字符结尾，如 `
-`（HTTP 头部、Redis RESP 协议）。缺点是内容里出现分隔符必须转义，且解析要扫描。Redis 的 RESP 就是"数组头 + 每个元素长度 + 内容"，把分隔符和长度结合了。
+2. **分隔符**：用特殊字符结尾，如 `\\r\\n`（HTTP 头部、Redis RESP 协议）。缺点是内容里出现分隔符必须转义，且解析要扫描。Redis 的 RESP 就是"数组头 + 每个元素长度 + 内容"，把分隔符和长度结合了。
 3. **长度字段（工业标准）**：报文头固定几字节表示 body 长度，先读头再按长度读 body。Netty 直接提供 `LengthFieldBasedFrameDecoder`，只需配 5 个参数（offset/length/adjustment/skip/strip）。绝大多数 RPC 框架（Dubbo、gRPC 的 HTTP/2 帧、Thrift、Protobuf over socket）都是这个方案。
 4. **协议自身规则**：HTTP 用 `Content-Length` 或 `Transfer-Encoding: chunked`，本质还是长度字段。
 
@@ -383,8 +382,7 @@ STUN 只能发现"我的公网映射是什么"，对付不了对称型 NAT；TUR
 ```bash
 # 客户端侧：把一次请求拆成 DNS/连接/TLS/首字节/总耗时
 curl -o /dev/null -sS -w ''dns=%{time_namelookup} connect=%{time_connect} ''
-curl -w ''tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}
-'' https://api.internal/ping
+curl -w ''tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\\n'' https://api.internal/ping
 mtr -rwzbc 100 <ip>       # 持续观测每一跳的丢包率与延迟分布，比 traceroute 有用
 ping -i 0.2 -c 200 <ip>   # 看是否有周期性尖刺（GC/备份任务/网卡队列）
 ```
