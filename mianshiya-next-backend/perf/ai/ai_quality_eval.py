@@ -197,7 +197,17 @@ def ngrams(text, n=4):
 
 
 def bullet_count(content):
-    return len([ln for ln in content.splitlines() if re.match(r"^\s*[-*]\s+", ln)])
+    """只数最外层列表项，'-'/'*' 和 '1.'/'1、' 都算一条。
+
+    真实模型默认吐编号列表、mock 模板吐 '-'，只认 '-' 会把前者的要点判成 0；
+    只数最小缩进那一层，避免「1 个大点带 2 个小点」被算成 3 条要点。
+    """
+    indents = [len(line) - len(line.lstrip()) for line in content.splitlines()
+               if re.match(r"^\s*(?:[-*+]|\d+[.、)])\s+", line)]
+    if not indents:
+        return 0
+    top = min(indents)
+    return sum(1 for indent in indents if indent == top)
 
 
 def score_one(row, content, input_tokens, output_tokens):
@@ -244,11 +254,14 @@ def real():
     opener = urllib.request.build_opener(*handlers)
     rows = {r["id"]: r for r in load_questions()}
     ids = [int(x) for x in os.environ.get("AI_REAL_IDS", "1,5,17,41,71").split(",")]
+    # 推理型模型的思考 token 也吃 max_tokens 预算（实测 completion_tokens 只记可见输出），
+    # 给 1200 会把最后一段「面试追问方向」直接切掉，且从分数上看不出是被截断还是模型没写
+    max_tokens = int(os.environ.get("AI_REAL_MAX_TOKENS", "4000"))
     results = []
     failed = []
     for qid in ids:
         row = rows[qid]
-        body = json.dumps({"model": model, "max_tokens": 1200, "messages": [
+        body = json.dumps({"model": model, "max_tokens": max_tokens, "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt(row)}]}).encode()
         payload = None
@@ -276,16 +289,22 @@ def real():
             failed.append(qid)
             continue
         usage = payload.get("usage") or {}
-        results.append({"id": qid, "model": model,
-                        "content": payload["choices"][0]["message"]["content"],
+        choice = payload["choices"][0]
+        results.append({"id": qid, "model": model, "finishReason": choice.get("finish_reason"),
+                        "content": choice["message"]["content"],
                         "inputTokens": usage.get("prompt_tokens", 0),
                         "outputTokens": usage.get("completion_tokens", 0),
                         "costMs": int((time.time() - started) * 1000)})
         print(f"  {qid} {row['title'][:22]} -> {results[-1]['costMs']}ms "
-              f"输入 {results[-1]['inputTokens']} 输出 {results[-1]['outputTokens']}", flush=True)
+              f"输入 {results[-1]['inputTokens']} 输出 {results[-1]['outputTokens']} "
+              f"finish={results[-1]['finishReason']}", flush=True)
     io.open(REAL_JSON, "w", encoding="utf-8").write(json.dumps(results, ensure_ascii=False, indent=1))
+    cut = [r["id"] for r in results if r["finishReason"] == "length"]
     print(f"真实模型讲解已收集 {len(results)} 条（合计输出 "
           f"{sum(r['outputTokens'] for r in results)} token）")
+    if cut:
+        print(f"其中 {len(cut)} 条被 max_tokens 截断（finish_reason=length）：{cut}，"
+              f"调大 AI_REAL_MAX_TOKENS 重跑，否则分数低是采集问题不是模型问题")
     if failed:
         print(f"被限流跳过 {len(failed)} 题：{failed}")
 
@@ -331,7 +350,8 @@ def score():
                            for i in real_results]))
         print(f"真实模型成本：输入 token 合计 {sum(i['inputTokens'] for i in real_results)}，"
               f"输出 token 合计 {sum(i['outputTokens'] for i in real_results)}，"
-              f"单次耗时均值 {sum(i['costMs'] for i in real_results) / len(real_results):.0f}ms")
+              f"单次耗时均值 {sum(i['costMs'] for i in real_results) / len(real_results):.0f}ms，"
+              f"被 max_tokens 截断 {len([i for i in real_results if i.get('finishReason') == 'length'])} 条")
     for name, scores in baselines:
         report(name, scores)
 
