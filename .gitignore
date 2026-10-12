@@ -176,3 +176,7 @@ mianshiya-next-backend/perf/results/
 
 ### Sentinel 规则文件（首次启动自动生成，Dashboard 调整会回写，随环境变化）###
 mianshiya-next-backend/sentinel/
+
+### 评测脚本的 Python 字节码缓存 ###
+__pycache__/
+*.pyc
