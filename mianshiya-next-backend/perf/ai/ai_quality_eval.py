@@ -2,7 +2,8 @@
 
   python ai_quality_eval.py corpus    # 题面/题解覆盖率、截断率、提示词规模（只读）
   python ai_quality_eval.py collect   # 逐题走一遍真实生成链路，结果写系统临时目录
-  python ai_quality_eval.py score     # mock 输出与「题库自带题解」两条基线同表打分对比
+  python ai_quality_eval.py real      # 直连真实模型出讲解（key 走环境变量），默认抽 5 题
+  python ai_quality_eval.py score     # mock / 降级题解 / 真实模型 三条基线同表打分对比
   python ai_quality_eval.py cleanup   # 删掉评测生成的讲解行、缓存键和评测账号
 
 collect 会写库（生成结果本来就落 question_ai_analysis），跑完必须 cleanup。
@@ -15,6 +16,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 
 MYSQL = ["mysql", "-h", "127.0.0.1", "-P", "3308", "-uroot", "-p123456",
@@ -24,6 +27,15 @@ BASE = os.environ.get("AI_CHECK_BASE", "http://127.0.0.1:8101") + "/api"
 # 与 AiPromptFactory 保持一致：单字段上限 2000 字，且只把 title/tags/answer/answerAnalysis 喂给模型
 MAX_FIELD_CHARS = 2000
 OUT_JSON = os.path.join(os.environ.get("TEMP", "/tmp"), "ai_quality_outputs.json")
+REAL_JSON = os.path.join(os.environ.get("TEMP", "/tmp"), "ai_quality_real_outputs.json")
+# 与 AiPromptFactory.SYSTEM_PROMPT 逐字一致
+SYSTEM_PROMPT = "\n".join([
+    "你是资深程序员面试讲师，为一道题补充「参考题解之外的讲解」。",
+    "要求：",
+    "1. 只依据题目、参考题解和已有解析作答，不要编造题面里没有的事实、数字或接口名。",
+    "2. 用 Markdown 输出，结构固定为三节：一句话结论、要点展开、面试追问方向。",
+    "3. 要点展开控制在 5 条以内，每条一到两句，写清楚适用场景和容易踩的坑。",
+    "4. 如果参考题解已经足够完整，就补充它在真实项目里的用法，不要重复原文。"])
 
 
 def sql(statement):
@@ -70,8 +82,9 @@ def clip(value):
 
 
 def user_prompt(row):
+    # 逐字对齐 AiPromptFactory.build()：这里改一个字段名，评的就不是线上那份提示词了
     return "\n".join(["题目：" + row["title"], "标签：" + row["tags"],
-                      "参考题解：" + clip(row["answer"]), "答案解析：" + clip(row["answerAnalysis"])])
+                      "参考题解：" + clip(row["answer"]), "已有解析：" + clip(row["answerAnalysis"])])
 
 
 def pct(part, total):
@@ -209,6 +222,74 @@ def score_one(row, content, input_tokens, output_tokens):
             "重合率": overlap, "术语命中率": hit_terms}
 
 
+def real():
+    """直连真实模型出讲解：key 只从环境变量读，不落仓库、不落文件。
+
+    AI_REAL_API_KEY   必填
+    AI_REAL_BASE_URL  默认 Google 的 OpenAI 兼容端点
+    AI_REAL_MODEL     默认 models/gemini-3.8-flash
+    AI_REAL_PROXY     例：http://127.0.0.1:7897（本机直连 Google 不通）
+    AI_REAL_IDS       抽样题目 id，默认 1,5,17,41,71（前端/算法/网络/综合/大模型各一）
+
+    Google 对热门模型会返 503「high demand」（容量信号，不是鉴权失败），所以每次调用带退避重试。
+    """
+    key = os.environ.get("AI_REAL_API_KEY")
+    if not key:
+        raise SystemExit("先设 AI_REAL_API_KEY，脚本不读任何存 key 的文件")
+    base = os.environ.get("AI_REAL_BASE_URL",
+                          "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+    model = os.environ.get("AI_REAL_MODEL", "models/gemini-3.8-flash")
+    proxy = os.environ.get("AI_REAL_PROXY")
+    handlers = [urllib.request.ProxyHandler({"http": proxy, "https": proxy})] if proxy else []
+    opener = urllib.request.build_opener(*handlers)
+    rows = {r["id"]: r for r in load_questions()}
+    ids = [int(x) for x in os.environ.get("AI_REAL_IDS", "1,5,17,41,71").split(",")]
+    results = []
+    failed = []
+    for qid in ids:
+        row = rows[qid]
+        body = json.dumps({"model": model, "max_tokens": 1200, "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt(row)}]}).encode()
+        payload = None
+        for attempt in range(1, 5):
+            req = urllib.request.Request(base, data=body,
+                                         headers={"Content-Type": "application/json",
+                                                  "Authorization": "Bearer " + key})
+            # 耗时只记成功那一次，退避等待不能算进模型延迟
+            started = time.time()
+            try:
+                with opener.open(req, timeout=600) as resp:
+                    payload = json.loads(resp.read().decode("utf-8"))
+                break
+            except (urllib.error.HTTPError, OSError) as e:
+                code = getattr(e, "code", 0)
+                if code not in (429, 500, 502, 503) and not isinstance(e, OSError):
+                    raise
+                if attempt == 4:
+                    break
+                wait = 10 * attempt
+                print(f"  {qid} 第 {attempt} 次失败（{code or type(e).__name__}），{wait}s 后重试", flush=True)
+                time.sleep(wait)
+        if payload is None:
+            # 5 题样本就是为了控制花费，单题被限流死掉不该把整轮评测一起带走
+            failed.append(qid)
+            continue
+        usage = payload.get("usage") or {}
+        results.append({"id": qid, "model": model,
+                        "content": payload["choices"][0]["message"]["content"],
+                        "inputTokens": usage.get("prompt_tokens", 0),
+                        "outputTokens": usage.get("completion_tokens", 0),
+                        "costMs": int((time.time() - started) * 1000)})
+        print(f"  {qid} {row['title'][:22]} -> {results[-1]['costMs']}ms "
+              f"输入 {results[-1]['inputTokens']} 输出 {results[-1]['outputTokens']}", flush=True)
+    io.open(REAL_JSON, "w", encoding="utf-8").write(json.dumps(results, ensure_ascii=False, indent=1))
+    print(f"真实模型讲解已收集 {len(results)} 条（合计输出 "
+          f"{sum(r['outputTokens'] for r in results)} token）")
+    if failed:
+        print(f"被限流跳过 {len(failed)} 题：{failed}")
+
+
 def report(name, scores):
     n = len(scores)
     dims = ["结构", "要点数", "术语覆盖", "不重复原文", "成本"]
@@ -223,26 +304,36 @@ def report(name, scores):
 
 
 def score():
-    results = json.loads(io.open(OUT_JSON, encoding="utf-8").read())
     rows = {r["id"]: r for r in load_questions()}
-    mock, static = [], []
     # VO 里的 Long 字段是按字符串序列化的（防前端精度丢失），用之前要转回来
     num = lambda value: int(value or 0)
-    for item in results:
-        row = rows[item["id"]]
-        mock.append(score_one(row, item["content"], num(item["inputTokens"]), num(item["outputTokens"])))
-        # 熔断降级时用户看到的就是这份题解，同一条 rubric 给它打分才有可比性
-        fallback = "## 一句话结论\n" + (row["answer"] or "（本题暂无题解）") + \
-                   "\n\n## 要点\n" + (row["answerAnalysis"] or "（无）")
-        static.append(score_one(row, fallback,
-                                len(row["answer"] + row["answerAnalysis"]) // 2, len(fallback) // 2))
-    num = lambda value: int(value or 0)
-    cost = [num(r["costMs"]) for r in results]
-    print(f"生成成本：输入 token 均值 {sum(num(r['inputTokens']) for r in results) / len(results):.0f}，"
-          f"输出 token 均值 {sum(num(r['outputTokens']) for r in results) / len(results):.0f}，"
-          f"耗时均值 {sum(cost) / len(cost):.0f}ms、最大 {max(cost)}ms")
-    report("mock provider 输出（当前线上生成链路）", mock)
-    report("题库自带题解（熔断降级给的内容）", static)
+    baselines = []
+    if os.path.exists(OUT_JSON):
+        results = json.loads(io.open(OUT_JSON, encoding="utf-8").read())
+        mock = [score_one(rows[i["id"]], i["content"], num(i["inputTokens"]), num(i["outputTokens"]))
+                for i in results]
+        fallback_scores = [score_one(rows[i["id"]],
+                                     "## 一句话结论\n" + (rows[i["id"]]["answer"] or "（本题暂无题解）") +
+                                     "\n\n## 要点\n" + (rows[i["id"]]["answerAnalysis"] or "（无）"),
+                                     len(rows[i["id"]]["answer"] + rows[i["id"]]["answerAnalysis"]) // 2,
+                                     len(rows[i["id"]]["answer"] + rows[i["id"]]["answerAnalysis"]) // 2)
+                            for i in results]
+        cost = [num(r["costMs"]) for r in results]
+        print(f"mock 生成成本：输入 token 均值 {sum(num(r['inputTokens']) for r in results) / len(results):.0f}，"
+              f"输出 token 均值 {sum(num(r['outputTokens']) for r in results) / len(results):.0f}，"
+              f"耗时均值 {sum(cost) / len(cost):.0f}ms、最大 {max(cost)}ms")
+        baselines.append(("mock provider 输出（当前线上生成链路）", mock))
+        baselines.append(("题库自带题解（熔断降级给的内容）", fallback_scores))
+    if os.path.exists(REAL_JSON):
+        real_results = json.loads(io.open(REAL_JSON, encoding="utf-8").read())
+        baselines.append((f"真实模型 {real_results[0]['model']}（{len(real_results)} 题）",
+                          [score_one(rows[i["id"]], i["content"], i["inputTokens"], i["outputTokens"])
+                           for i in real_results]))
+        print(f"真实模型成本：输入 token 合计 {sum(i['inputTokens'] for i in real_results)}，"
+              f"输出 token 合计 {sum(i['outputTokens'] for i in real_results)}，"
+              f"单次耗时均值 {sum(i['costMs'] for i in real_results) / len(real_results):.0f}ms")
+    for name, scores in baselines:
+        report(name, scores)
 
 
 if __name__ == "__main__":
@@ -251,6 +342,8 @@ if __name__ == "__main__":
         corpus()
     elif mode == "collect":
         collect()
+    elif mode == "real":
+        real()
     elif mode == "score":
         score()
     elif mode == "cleanup":
