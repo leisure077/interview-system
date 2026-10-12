@@ -128,6 +128,10 @@ const QuestionAiExplain = (props: Props) => {
           <Space size="small">
             {meta.provider === "fallback" ? (
               <Tag color="warning">AI 已被熔断，以下为题库自带题解</Tag>
+            ) : meta.provider === "mock" ? (
+              // 默认 provider 就是 mock：本地模板拼出来的占位内容，不带任何模型知识。
+              // 之前它和真实 provider 一样只显示一个灰标签，用户会当成 AI 讲解去背。
+              <Tag color="warning">本地模板占位内容，未接真实模型</Tag>
             ) : (
               <Tag>{`${meta.provider ?? "-"} / ${meta.modelCode ?? "-"}`}</Tag>
             )}
