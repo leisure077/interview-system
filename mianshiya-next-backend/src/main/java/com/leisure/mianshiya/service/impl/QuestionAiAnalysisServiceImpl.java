@@ -23,6 +23,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -39,6 +41,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysisMapper, QuestionAiAnalysis>
         implements QuestionAiAnalysisService {
+
+    /** 降级要点最多列几条，和提示词里「要点展开控制在 5 条以内」同口径 */
+    private static final int FALLBACK_MAX_POINTS = 5;
 
     @Resource
     private MultiLevelCache multiLevelCache;
@@ -107,19 +112,28 @@ public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysi
     /**
      * 静态题解：把题目自带的参考答案和解析拼成讲解视图，供熔断降级使用。
      * provider 明确写 fallback —— 降级内容也必须能看出来路，不能伪装成模型输出。
+     * <p>
+     * 骨架和提示词约定的三节保持一致（一句话结论 / 要点展开 / 面试追问方向）：
+     * 用户在两种情况下看到同一个结构。但「追问」不能凭空造，降级时如实写清楚这一节没有，
+     * 而不是偷偷省掉——省掉会让用户以为模型这次就是只写两节。
      */
     @Override
     public QuestionAiAnalysisVO buildStaticAnswer(Question question) {
-        StringBuilder builder = new StringBuilder();
-        if (StrUtil.isNotBlank(question.getAnswer())) {
-            builder.append("## 参考答案\n").append(question.getAnswer()).append("\n\n");
-        }
-        if (StrUtil.isNotBlank(question.getAnswerAnalysis())) {
-            builder.append("## 答案解析\n").append(question.getAnswerAnalysis()).append("\n\n");
-        }
-        if (builder.length() == 0) {
+        List<String> sentences = splitAnswerSentences(question.getAnswer(), question.getAnswerAnalysis());
+        StringBuilder builder = new StringBuilder("## 一句话结论\n");
+        if (sentences.isEmpty()) {
             builder.append("这道题暂时没有可用题解，请稍后再试。\n\n");
+        } else {
+            builder.append(sentences.get(0)).append("\n\n## 要点展开\n");
+            if (sentences.size() == 1) {
+                builder.append("- （题解只有一句，拆不出更多要点）\n");
+            } else {
+                sentences.stream().skip(1).limit(FALLBACK_MAX_POINTS)
+                        .forEach(sentence -> builder.append("- ").append(sentence).append("\n"));
+            }
+            builder.append("\n");
         }
+        builder.append("## 面试追问方向\n").append("（降级内容来自题库自带题解，不含追问）\n\n");
         builder.append("> AI 讲解上游太慢已被熔断，以上是题库自带的题解。");
 
         QuestionAiAnalysisVO vo = new QuestionAiAnalysisVO();
@@ -133,6 +147,26 @@ public class QuestionAiAnalysisServiceImpl extends ServiceImpl<QuestionAiAnalysi
         vo.setOutputTokens(null);
         vo.setCostMs(0L);
         return vo;
+    }
+
+    /**
+     * 题解是按句写的散文，降级时要拆成条目才符合「要点展开」的结构。
+     * 只做切分，不做改写也不补内容：少于 8 个字符的片段多是「答：」「解析：」这类引导词，
+     * 当要点没有信息量，直接丢。首句留给「一句话结论」，所以最多取 1 + 5 句。
+     */
+    private List<String> splitAnswerSentences(String answer, String answerAnalysis) {
+        String joined = StrUtil.blankToDefault(answer, "") + "\n" + StrUtil.blankToDefault(answerAnalysis, "");
+        List<String> sentences = new ArrayList<>();
+        for (String part : joined.split("(?<=[。！？；;])|\n+")) {
+            String sentence = part.trim();
+            if (sentence.length() >= 8) {
+                sentences.add(sentence);
+            }
+            if (sentences.size() > FALLBACK_MAX_POINTS) {
+                break;
+            }
+        }
+        return sentences;
     }
 
     /**
