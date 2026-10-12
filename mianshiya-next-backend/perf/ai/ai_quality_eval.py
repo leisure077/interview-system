@@ -1,0 +1,259 @@
+"""AI 讲解生成质量评测：输入侧语料体检 + 输出侧 rule-based 打分。
+
+  python ai_quality_eval.py corpus    # 题面/题解覆盖率、截断率、提示词规模（只读）
+  python ai_quality_eval.py collect   # 逐题走一遍真实生成链路，结果写系统临时目录
+  python ai_quality_eval.py score     # mock 输出与「题库自带题解」两条基线同表打分对比
+  python ai_quality_eval.py cleanup   # 删掉评测生成的讲解行、缓存键和评测账号
+
+collect 会写库（生成结果本来就落 question_ai_analysis），跑完必须 cleanup。
+77 道题按 10 个账号轮转，绕开的是「单用户 10 次/分钟」的正常配额，不是把限流关掉。
+默认打 8101，用 AI_CHECK_BASE 指向别的实例。
+"""
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+
+MYSQL = ["mysql", "-h", "127.0.0.1", "-P", "3308", "-uroot", "-p123456",
+         # --raw：不让客户端把反斜杠再转义一次，否则 JSON_OBJECT 的输出反而解析不了
+         "--default-character-set=utf8mb4", "-N", "--raw", "-e"]
+BASE = os.environ.get("AI_CHECK_BASE", "http://127.0.0.1:8101") + "/api"
+# 与 AiPromptFactory 保持一致：单字段上限 2000 字，且只把 title/tags/answer/answerAnalysis 喂给模型
+MAX_FIELD_CHARS = 2000
+OUT_JSON = os.path.join(os.environ.get("TEMP", "/tmp"), "ai_quality_outputs.json")
+
+
+def sql(statement):
+    result = subprocess.run(MYSQL + [statement], capture_output=True)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace"))
+    return result.stdout.decode("utf-8", "replace")
+
+
+def load_questions():
+    """每行导出一个 JSON 文档：正文里有换行，用 TSV 会被拆行。"""
+    rows = []
+    for line in sql(
+            "SELECT JSON_OBJECT('id', id, 'title', IFNULL(title,''), 'tags', IFNULL(tags,''), "
+            "'content', IFNULL(content,''), 'answer', IFNULL(answer,''), "
+            "'analysis', IFNULL(answerAnalysis,'')) FROM mianshiya.question WHERE isDelete=0;"
+    ).splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            rows.append(json.loads(line))
+    for row in rows:
+        normalize(row)
+    return rows
+
+
+def normalize(row):
+    row["answerAnalysis"] = row.pop("analysis", "")
+    for field in ("title", "tags", "content", "answer", "answerAnalysis"):
+        row[field] = row.get(field) or ""
+
+
+def normalize(row):
+    row.setdefault("answerAnalysis", row.pop("analysis", ""))
+    for field in ("title", "tags", "content", "answer", "answerAnalysis"):
+        row.setdefault(field, "")
+        row[field] = row[field] or ""
+    return row
+
+
+def clip(value):
+    if not value.strip():
+        return "（无）"
+    return value[:MAX_FIELD_CHARS] + "…（已截断）" if len(value) > MAX_FIELD_CHARS else value
+
+
+def user_prompt(row):
+    return "\n".join(["题目：" + row["title"], "标签：" + row["tags"],
+                      "参考题解：" + clip(row["answer"]), "答案解析：" + clip(row["answerAnalysis"])])
+
+
+def pct(part, total):
+    return f"{part}/{total}（{part * 100.0 / total:.1f}%）" if total else "0/0"
+
+
+def corpus():
+    rows = load_questions()
+    total = len(rows)
+    has_answer = sum(1 for r in rows if r["answer"].strip())
+    has_analysis = sum(1 for r in rows if r["answerAnalysis"].strip())
+    has_any = sum(1 for r in rows if r["answer"].strip() or r["answerAnalysis"].strip())
+    truncated = sum(1 for r in rows if len(r["answer"]) > MAX_FIELD_CHARS
+                    or len(r["answerAnalysis"]) > MAX_FIELD_CHARS)
+    no_content = sum(1 for r in rows if not r["content"].strip())
+    no_tags = sum(1 for r in rows if not r["tags"].strip() or r["tags"] == "[]")
+    prompt_chars = [len(user_prompt(r)) for r in rows]
+    content_chars = [len(r["content"]) for r in rows]
+    lines = [
+        f"题目总数：{total}",
+        f"有参考答案：{pct(has_answer, total)}",
+        f"有答案解析：{pct(has_analysis, total)}",
+        f"降级可用（至少一份题解）：{pct(has_any, total)}；两者全空（熔断只能道歉）：{pct(total - has_any, total)}",
+        f"题解超 2000 字被截断：{pct(truncated, total)}",
+        f"content 为空（模型看不到额外题面）：{pct(no_content, total)}",
+        f"tags 为空：{pct(no_tags, total)}",
+        f"提示词输入字数：均值 {sum(prompt_chars) / total:.0f}，最大 {max(prompt_chars)}，"
+        f"估算输入 token 均值 {sum(prompt_chars) / total / 2:.0f}（中文 2 字/token）",
+        f"未进提示词的 content 字数：合计 {sum(content_chars)}，均值 {sum(content_chars) / total:.0f}",
+    ]
+    print("\n".join(lines))
+    return rows
+
+
+def call(path, payload=None, token=None):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method="POST" if payload is not None else "GET")
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Cookie", f"mianshiya={token}")
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return json.loads(resp.read().decode("utf-8", "replace"))
+
+
+def login(account):
+    call("/user/register", {"userAccount": account, "userPassword": "12345678",
+                            "checkPassword": "12345678", "userName": account})
+    req = urllib.request.Request(BASE + "/user/login",
+                                 data=json.dumps({"userAccount": account,
+                                                 "userPassword": "12345678"}).encode(), method="POST")
+    req.add_header("Content-Type", "application/json")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        for raw in resp.headers.get_all("Set-Cookie") or []:
+            for part in raw.split(";"):
+                part = part.strip()
+                if part.startswith("mianshiya="):
+                    return part.split("=", 1)[1]
+    raise AssertionError("登录没有返回 token")
+
+
+def collect():
+    """77 道题要绕开「单用户 10 次/分钟」，所以按账号轮转，而不是把限流关掉。"""
+    accounts = int(os.environ.get("AI_EVAL_ACCOUNTS", "10"))
+    tokens = [login(f"ai_eval_{i}") for i in range(1, accounts + 1)]
+    rows = load_questions()
+    results = []
+    for index, row in enumerate(rows):
+        payload = call(f"/question/ai/explain?questionId={row['id']}", token=tokens[index % accounts])
+        data = payload.get("data") or {}
+        results.append({"id": row["id"], "title": row["title"], "answer": row["answer"],
+                        "answerAnalysis": row["answerAnalysis"], "code": payload.get("code"),
+                        "content": data.get("content") or "", "provider": data.get("provider"),
+                        "inputTokens": data.get("inputTokens"), "outputTokens": data.get("outputTokens"),
+                        "costMs": data.get("costMs")})
+        if (index + 1) % 10 == 0:
+            print(f"  已生成 {index + 1}/{len(rows)}", flush=True)
+    io.open(OUT_JSON, "w", encoding="utf-8").write(json.dumps(results, ensure_ascii=False, indent=1))
+    failed = sum(1 for r in results if r["code"] != 0)
+    print(f"已收集 {len(results)} 条（失败 {failed} 条）-> quality_outputs.json")
+
+
+def cleanup():
+    print("删除生成结果：", sql("DELETE FROM mianshiya.question_ai_analysis WHERE provider='mock'; "
+                               "SELECT ROW_COUNT();").strip(), "行")
+    print("删除评测账号：", sql("DELETE FROM mianshiya.user WHERE userAccount LIKE 'ai_eval%'; "
+                               "SELECT ROW_COUNT();").strip(), "行")
+    keys = subprocess.run(["redis-cli", "-n", "1", "--scan", "--pattern", "question:explain:*"],
+                          capture_output=True, text=True).stdout.split()
+    if keys:
+        subprocess.run(["redis-cli", "-n", "1", "DEL"] + keys, capture_output=True)
+    print(f"清理 Redis 讲解缓存 {len(keys)} 个键")
+
+
+def terms(text):
+    """英文/数字技术词：区分度比中文二元组高——只复述标题的模板骗不过这一项"""
+    return {t for t in re.findall(r"[A-Za-z][A-Za-z0-9+#./_-]{1,}", text)}
+
+
+def bigrams(text):
+    found = set()
+    for seg in re.findall(r"[一-鿿]+", text):
+        for i in range(len(seg) - 1):
+            found.add(seg[i:i + 2])
+    return found
+
+
+def ngrams(text, n=4):
+    clean = re.sub(r"\s+", "", text)
+    return {clean[i:i + n] for i in range(max(0, len(clean) - n + 1))}
+
+
+def bullet_count(content):
+    return len([ln for ln in content.splitlines() if re.match(r"^\s*[-*]\s+", ln)])
+
+
+def score_one(row, content, input_tokens, output_tokens):
+    sections = ["一句话结论", "要点", "追问"]
+    present = [s for s in sections if s in content]
+    structure = 20.0 * len(present) / len(sections)
+    bullets = bullet_count(content)
+    count_score = 10.0 if 1 <= bullets <= 5 else (0.0 if bullets == 0 else max(0.0, 10 - (bullets - 5) * 2))
+    # 术语取自题面和题解：讲得对不对另说，至少得在讲这道题
+    all_terms = terms(" ".join([row["title"], row["tags"], row["content"], row["answer"], row["answerAnalysis"]]))
+    hit_terms = len([t for t in all_terms if t in content]) / len(all_terms) if all_terms else 0.0
+    title_pairs = bigrams(row["title"] + " " + row["content"])
+    hit_pairs = len([b for b in title_pairs if b in content]) / len(title_pairs) if title_pairs else 0.0
+    coverage = 30.0 * (0.7 * hit_terms + 0.3 * hit_pairs)
+    ref_grams, out_grams = ngrams(row["answer"] + " " + row["answerAnalysis"]), ngrams(content)
+    overlap = (len(ref_grams & out_grams) / len(out_grams)) if out_grams and ref_grams else 0.0
+    redundancy = 20.0 * (0.0 if overlap >= 1.0 else (1.0 if overlap <= 0.5 else 1 - (overlap - 0.5) / 0.5))
+    cost = (10.0 if output_tokens <= 800 else max(0.0, 10 - (output_tokens - 800) / 200.0)) +            (10.0 if input_tokens <= 2000 else max(0.0, 10 - (input_tokens - 2000) / 300.0))
+    return {"total": structure + count_score + coverage + redundancy + cost,
+            "结构": structure, "要点数": count_score, "术语覆盖": coverage,
+            "不重复原文": redundancy, "成本": cost, "bullets": bullets,
+            "重合率": overlap, "术语命中率": hit_terms}
+
+
+def report(name, scores):
+    n = len(scores)
+    dims = ["结构", "要点数", "术语覆盖", "不重复原文", "成本"]
+    means = {d: sum(s[d] for s in scores) / n for d in dims}
+    overlaps = [s["重合率"] for s in scores]
+    print(f"\n[{name}] 共 {n} 条，总分均值 {sum(s['total'] for s in scores) / n:.1f}/100")
+    print("  " + "  ".join(f"{d} {means[d]:.1f}" for d in dims))
+    hit = [s["术语命中率"] for s in scores]
+    print(f"  要点条数均值 {sum(s['bullets'] for s in scores) / n:.1f}，"
+          f"题面术语命中率 {sum(hit) / n:.1%}，与题解 4-gram 重合率 {sum(overlaps) / n:.1%}，"
+          f"低于 60 分的 {sum(1 for s in scores if s['total'] < 60)} 条")
+
+
+def score():
+    results = json.loads(io.open(OUT_JSON, encoding="utf-8").read())
+    rows = {r["id"]: r for r in load_questions()}
+    mock, static = [], []
+    # VO 里的 Long 字段是按字符串序列化的（防前端精度丢失），用之前要转回来
+    num = lambda value: int(value or 0)
+    for item in results:
+        row = rows[item["id"]]
+        mock.append(score_one(row, item["content"], num(item["inputTokens"]), num(item["outputTokens"])))
+        # 熔断降级时用户看到的就是这份题解，同一条 rubric 给它打分才有可比性
+        fallback = "## 一句话结论\n" + (row["answer"] or "（本题暂无题解）") + \
+                   "\n\n## 要点\n" + (row["answerAnalysis"] or "（无）")
+        static.append(score_one(row, fallback,
+                                len(row["answer"] + row["answerAnalysis"]) // 2, len(fallback) // 2))
+    num = lambda value: int(value or 0)
+    cost = [num(r["costMs"]) for r in results]
+    print(f"生成成本：输入 token 均值 {sum(num(r['inputTokens']) for r in results) / len(results):.0f}，"
+          f"输出 token 均值 {sum(num(r['outputTokens']) for r in results) / len(results):.0f}，"
+          f"耗时均值 {sum(cost) / len(cost):.0f}ms、最大 {max(cost)}ms")
+    report("mock provider 输出（当前线上生成链路）", mock)
+    report("题库自带题解（熔断降级给的内容）", static)
+
+
+if __name__ == "__main__":
+    mode = sys.argv[1] if len(sys.argv) > 1 else "corpus"
+    if mode == "corpus":
+        corpus()
+    elif mode == "collect":
+        collect()
+    elif mode == "score":
+        score()
+    elif mode == "cleanup":
+        cleanup()
+    else:
+        print(__doc__)
