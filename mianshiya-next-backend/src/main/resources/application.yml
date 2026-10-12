@@ -182,6 +182,18 @@ mianshiya:
     prompt-version: ${AI_PROMPT_VERSION:v1}
     # 讲解的 L2 过期秒数；同一版提示词下结果是静态的，TTL 只兜「题目被改但没触发失效」的意外
     explain-cache-ttl-seconds: 21600
+    # provider=gemini 时生效。key 只从环境变量注入（GEMINI_API_KEY），没给 key 时应用直接启动失败，
+    # 不等第一个用户请求才炸；模型默认 lite（非 lite 热门模型频繁 503，交互式讲解等不起退避）
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      base-url: ${AI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai/chat/completions}
+      model: ${AI_MODEL:models/gemini-3.1-flash-lite}
+      # 本机直连 Google 不通：填本地代理（AI_PROXY_HOST=127.0.0.1 AI_PROXY_PORT=7897）；能直连的环境留空即可
+      proxy-host: ${AI_PROXY_HOST:}
+      proxy-port: ${AI_PROXY_PORT:0}
+      timeout-seconds: ${AI_TIMEOUT_SECONDS:30}
+      max-attempts: ${AI_MAX_ATTEMPTS:2}
+      retry-backoff-seconds: ${AI_RETRY_BACKOFF_SECONDS:5}
 # 多级缓存（Caffeine 本地缓存 + Redis）
 cache:
   multi-level:

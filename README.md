@@ -239,15 +239,15 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 ### 8）CI
 
 `.github/workflows/ci.yml` 三个 job：后端编译打包 + 跑不依赖中间件的单测、前端 ESLint + Next 构建（内置 tsc 类型检查）、两个镜像的构建。
-25 个测试类里 15 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
-不适合无人值守跑 —— 所以流水线只跑其中不依赖中间件的十个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单、AI 提示词装配、AI 本地 Mock 生成、流式切块、密码散列契约，共 32 个用例），
+26 个测试类里 15 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
+不适合无人值守跑 —— 所以流水线只跑其中不依赖中间件的十一个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单、AI 提示词装配、AI 本地 Mock 生成、流式切块、密码散列契约、Gemini provider 装配/解析/重试判定，共 38 个用例），
 其余留给本地，宁可少跑也不要一个常年红的 CI。
 
 镜像 job 在境外 runner 上会把基础镜像和仓库源覆盖回官方地址（Dockerfile 里的默认值是给国内本地构建用的镜像站），
 并用 `cache-from/to: type=gha` 缓存层，否则每次 PR 都重新下载几百个 jar。
 
 命令都在本地验证过：`mvn -B -DskipTests package` 出包成功、
-`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest,PasswordUtilsTest"` 32 个用例全绿（25 个测试类里不依赖中间件的那十个）、
+`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest,PasswordUtilsTest,GeminiAiProviderTest"` 38 个用例全绿（26 个测试类里不依赖中间件的那十一个）、
 `npm run lint` 通过；`npm run build` 和两个镜像都在各自的 Dockerfile 里真跑成功过（前端镜像的构建层就是这条命令）。
 
 ### 9）动态 IP 黑白名单：封一个爬虫不用重新发布
