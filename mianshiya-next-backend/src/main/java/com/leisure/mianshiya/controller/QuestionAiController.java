@@ -8,6 +8,7 @@ import com.alibaba.csp.sentinel.slots.block.BlockException;
 import com.alibaba.csp.sentinel.slots.block.degrade.DegradeException;
 import com.alibaba.fastjson.JSON;
 import com.leisure.mianshiya.ai.AiStreamChunker;
+import com.leisure.mianshiya.blackfilter.IpWhitelist;
 import com.leisure.mianshiya.common.BaseResponse;
 import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.common.ResultUtils;
@@ -19,6 +20,7 @@ import com.leisure.mianshiya.sentinel.SentinelConstant;
 import com.leisure.mianshiya.service.QuestionAiAnalysisService;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
+import com.leisure.mianshiya.utils.ClientIpResolver;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -61,6 +63,12 @@ public class QuestionAiController {
     @Qualifier("aiStreamExecutor")
     private ThreadPoolTaskExecutor aiStreamExecutor;
 
+    @Resource
+    private IpWhitelist ipWhitelist;
+
+    @Resource
+    private ClientIpResolver clientIpResolver;
+
     /**
      * 获取某道题的 AI 讲解。
      * <p>
@@ -70,6 +78,9 @@ public class QuestionAiController {
      * 熔断时降级成题库自带的静态题解：既不占模型额度，也不让前端空手而归。
      * 命中缓存的读也要过一次计数，这是故意的 —— 想刷的人同样得先刷够配额，
      * 10 次/分钟对正常翻题的人够用，对脚本不够用。
+     * <p>
+     * WHITELIST_IPS 里的来源不参与这套计数，压测机/内部调用方才会被整体放行，
+     * 和列表接口共用同一个开关，见 {@link IpWhitelist}。
      *
      * @param questionId 题目 id
      * @param request    请求（用于取登录用户）
@@ -84,9 +95,12 @@ public class QuestionAiController {
         ThrowUtils.throwIf(question == null, ErrorCode.NOT_FOUND_ERROR, "题目不存在");
         // 限流/熔断统计要包住真正的读+生成，慢调用比例才反映的是模型耗时而不是参数校验
         String userKey = String.valueOf(loginUser.getId());
+        boolean guarded = isGuarded(request);
         Entry entry = null;
         try {
-            entry = SphU.entry(SentinelConstant.questionAiExplain, EntryType.IN, 1, userKey);
+            if (guarded) {
+                entry = SphU.entry(SentinelConstant.questionAiExplain, EntryType.IN, 1, userKey);
+            }
             return ResultUtils.success(questionAiAnalysisService.getExplainVO(question));
         } catch (Throwable ex) {
             if (!BlockException.isBlockException(ex)) {
@@ -132,10 +146,14 @@ public class QuestionAiController {
         // 资源进出放在工作线程里包住真正的生成：慢调用统计量出来的才是模型耗时，
         // 而不是「把任务丢进线程池」的耗时。参数校验仍在返回 emitter 之前，失败走普通 JSON 错误响应
         String userKey = String.valueOf(loginUser.getId());
+        // 来源 IP 必须在请求线程里解析：request 还回线程池就会被复用，工作线程再去读拿到的是别人的请求
+        boolean guarded = isGuarded(request);
         aiStreamExecutor.execute(() -> {
             Entry entry = null;
             try {
-                entry = SphU.entry(SentinelConstant.questionAiExplain, EntryType.IN, 1, userKey);
+                if (guarded) {
+                    entry = SphU.entry(SentinelConstant.questionAiExplain, EntryType.IN, 1, userKey);
+                }
                 QuestionAiAnalysisVO vo = questionAiAnalysisService.streamExplain(question,
                         chunk -> sendQuietly(emitter, clientGone, "delta",
                                 JSON.toJSONString(Collections.singletonMap("delta", chunk))));
@@ -165,6 +183,17 @@ public class QuestionAiController {
         });
         emitter.onTimeout(() -> emitter.complete());
         return emitter;
+    }
+
+    /**
+     * 这个来源要不要计入 AI 讲解的限流与熔断统计。
+     * <p>
+     * 判断按来源 IP，配额按登录用户 —— 两者不冲突：白名单说的是「这台机器是我们自己人，
+     * 别拿它做防刷」，用户配额说的是「一个人别把额度刷光」。压测机不放开的话，
+     * 一轮压测测出来的全是自己限流器的拒绝数，和被测系统的容量无关。
+     */
+    private boolean isGuarded(HttpServletRequest request) {
+        return !ipWhitelist.contains(clientIpResolver.resolve(request));
     }
 
     /**
