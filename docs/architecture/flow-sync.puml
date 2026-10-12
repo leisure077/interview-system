@@ -1,0 +1,53 @@
+@startuml
+' 写路径：题目内容变更后，MySQL / Redis / ES 三端怎么收敛到一致。
+' 三层设计：事件快通道（秒级）+ 水位线兜底（分钟级，默认关）+ 全量对账（半小时级，默认关）。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam ParticipantBorderColor #9AA5B1
+
+title 写路径时序：事件快通道 + 水位线兜底 + 全量对账
+
+actor 管理员 as A
+database "MySQL\nquestion" as DB
+participant "QuestionService\n@Transactional" as S
+participant "QuestionChangeEvent\nListener\n@TransactionalEventListener\nAFTER_COMMIT" as L
+queue "RabbitMQ\nquestion.sync.exchange" as X
+queue "question.sync.queue\n手动 ACK / prefetch 10" as Q
+queue "DLX → dead.queue" as DL
+participant "QuestionSyncConsumer" as C
+database "Elasticsearch\nquestion 索引" as ES
+participant "MultiLevelCache\ninvalidateQuestionCache" as CA
+participant "IncSyncQuestionToEs\n水位线 fixedRate 60s" as INC
+participant "QuestionReconciliationJob\nfixedRate 30min" as REC
+
+A -> S : 编辑题目 / 增删题目 / 编辑题库
+S -> DB : 写 MySQL（同事务内不动 ES）
+S -> L : 发布变更事件
+note right of L : AFTER_COMMIT 是关键：\n事务回滚了事件不该发出去，\n否则 ES 里留下一条查不到的脏文档
+L -> X : 发送
+X -> Q
+Q -> C : 投递
+alt 处理成功
+  C -> ES : 写文档
+  C --> Q : basicAck
+  C -> CA : 作废 L2 + 广播清 L1 + 连带作废 AI 讲解缓存
+else 处理失败
+  C --> Q : basicNack 不重投
+  Q -> DL : 进死信队列留证据
+  note right of DL : 不做无限重投：\n毒消息会把消费者循环占满，\n堆积量交给观测面告警（当前靠人看）
+end
+
+INC -> DB : 取 gmtModified > 水位线
+INC -> ES : 补写漏掉的文档
+INC -> DB : 推进 es_sync_watermark
+REC -> DB : 计数
+REC -> ES : 计数
+REC -> CA : 比对 L2 key 是否残留
+note over REC : 兜底两个任务默认注释掉 @Component：\n本机没有中间件时应用会启动失败，\n开起来要先确认三端都在
+
+legend right
+  一致性口径：ES 是派生数据，允许秒级滞后，最终一致；
+  MySQL 是唯一事实源，Redis 只是加速层，作废失败靠 TTL 自然过期兜住（L1 10s / L2 600s±300s）
+endlegend
+
+@enduml

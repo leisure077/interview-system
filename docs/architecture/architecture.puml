@@ -1,0 +1,114 @@
+@startuml
+' 面试刷题平台 · 运行时分层架构（自绘，不复用上游课程 README 的那张图）
+' 分层依据是「一个请求从进进程到落库要经过什么」，不是目录结构 Controller/Service/Mapper。
+' 图例：白底 = 代码里已存在，可指到具体类；灰底 <<未落地>> = 我设计但还没写的能力，画出来是为了把缺口摊开讲。
+' 渲染：java -jar plantuml.jar -tpng -charset UTF-8 docs/architecture/*.puml
+' 说明：层内细节写在框里，层与层之间只留主线，否则自动布局会铺成蜘蛛网（第一版就是这样）。
+!pragma layout smetana
+skinparam packageStyle rectangle
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam ArrowColor #5A6672
+
+title 面试刷题平台 · 运行时分层架构（8 层）
+
+package "1 接入层 Edge" as L1 {
+  [Next.js SSR 进程\nserver.js，运行时读 API_BASE_URL\n（compose 内走服务名 http://backend:8101）] as SSR
+  [浏览器\n构建时内联 NEXT_PUBLIC_API_BASE_URL\nSSR 与浏览器两套地址各走各的] as BRA
+  [Nginx 反向代理 /api 同域\n+ proxy_add_x_forwarded_for\n<<未落地>>：仓库里没有 nginx.conf，\n跨源靠 CorsConfig 顶] as NG #ECEFF1
+}
+
+package "2 防护层 Guard（进业务前的四道闸）" as L2 {
+  [BlackIpFilter\nHIGHEST_PRECEDENCE\n命中 403 + 业务码 40300] as IPF
+  [ClientIpResolver\n只有直连对端是可信代理才采信 XFF\n且取最后一段（前面几段可伪造）] as CIP
+  [IpBloomFilter + HashSet 复核\n自实现布隆：按条数反推 m/k\n解封靠整桶重建，读侧拿成对快照] as BLOOM
+  [IpWhitelist 可信来源\n只放松限流，不放松封禁] as WL
+  [Sa-Token SaInterceptor\ntoken-name=mianshiya\nis-concurrent=false 同端互斥] as SAT
+}
+
+package "3 应用层 Application" as L3 {
+  [User / Question / QuestionBank\n/ QuestionAi / Post Controller\ncontext-path=/api] as CTRL
+  [Sentinel RulesManager\nFlowRule + DegradeRule + ParamFlowRule\n规则文件持久化，改完活过容器重建] as SENT
+  [LogInterceptor（AOP @Around）\nurl + 参数 + 耗时] as AOP
+}
+
+package "4 加速层 Acceleration" as L4 {
+  [MultiLevelCache\nL1 Caffeine 2048/10s（只装判热 key）\nL2 Redisson 存纯 JSON 600s ± 抖动] as MLC
+  [四件套：判热（进程内滑窗 20 次/10s 才升 L1）\n单飞（Redisson 锁回源，抢不到最多等 40×50ms）\n空值占位 __NULL__ 60s\nTTL 抖动 300s] as FOUR
+  [失效：BankDetailCache key 带版本号，INCR 即整体作废\n+ cache:l1:evict 广播让各实例清 L1\n+ invalidateQuestionCache 连带作废讲解缓存] as EVICT
+}
+
+package "5 领域层 Domain" as L5 {
+  [QuestionService / QuestionBankService\nUserService（BitMap 年度打卡）\nPostService] as DOM
+  [QuestionAiAnalysisService\n命中 question_ai_analysis 直接返回\n熔断时 buildStaticAnswer 回落题库自带题解\nAiProvider 目前只有 MockAiProvider] as AI
+}
+
+package "6 存储与派生层 Storage" as L6 {
+  database "MySQL 8\nDruid 池（HikariCP 已 exclude）\nstat/wall/slow-log 过滤器\nslow-sql 2000ms" as MY
+  database "Redis db1\n全项目走 Redisson，\n没有一个 RedisTemplate" as RD
+  database "Elasticsearch\nquestion 索引 + IK 中文分词" as ES
+  queue "RabbitMQ\nquestion.sync.exchange → queue\n手动 ACK / prefetch 10\n→ DLX → dead.queue" as MQ
+}
+
+package "7 一致性链路 Sync（事件快通道 + 水位线兜底 + 全量对账）" as L7 {
+  [QuestionChangeEventListener\n@TransactionalEventListener AFTER_COMMIT\n提交后才发，不让消费方读到未提交数据] as EVO
+  [QuestionSyncConsumer\nack / nack 不重投 → 进 DLX] as CON
+  [IncSyncQuestionToEs 水位线增量\nfixedRate 60s（默认注释掉 @Component）] as INC
+  [QuestionReconciliationJob 三端对账\nfixedRate 30min（默认注释掉）] as REC
+}
+
+package "8 观测面 Observability（横切，本层是我自己加的设计）" as L8 {
+  [AOP 请求耗时日志\n已有，纯文本，未进 MDC] as O1
+  [Druid 慢 SQL 统计\nstat-view-servlet：dev 开 / prod 关] as O2
+  [/api/cache/stats\nL1 / L2 / 回源计数器\n压测取前后差值算命中率] as O3
+  [Sentinel csp.log + Dashboard\n容器内预建 /app/logs/csp\n非 root 用户建不出目录会启动即失败] as O4
+  [健康检查\nmysql/redis/es/rabbit 有 compose healthcheck\nbackend 靠 Dockerfile HEALTHCHECK 探未登录接口] as O5
+  [结构化访问日志 + MDC traceId\n一次请求跨组件可串\n<<未落地>>] as O6 #ECEFF1
+  [Actuator + Micrometer → Prometheus\n/health 交给编排探活，QPS/RT/缓存命中率出指标\n<<未落地>>：pom 里没有 actuator 依赖] as O7 #ECEFF1
+  [Grafana 面板 + 告警\n命中率跌破阈值 / DLX 堆积 / 降级率\n<<未落地>>] as O8 #ECEFF1
+}
+
+SSR -down-> IPF
+BRA -down-> IPF
+NG -down-> IPF
+IPF -down-> SAT
+SAT -down-> CTRL
+CTRL -down-> SENT : 埋点三个资源
+CTRL -down-> MLC
+CTRL -right-> AI
+MLC -down-> DOM
+DOM -down-> MY
+DOM -right-> ES : 搜索
+DOM -down-> RD
+AI -down-> MY
+MY -right-> EVO : 题目增删改
+EVO -down-> MQ
+MQ -down-> CON
+CON -down-> ES
+MY -down-> INC
+INC -right-> ES
+MY -down-> REC
+REC -up-> ES : 计数比对
+REC -up-> RD : L2 是否残留
+L3 .up.> O1
+L4 .up.> O3
+L6 .up.> O2
+SENT .up.> O4
+L1 .up.> O5
+
+note right of MLC
+同机 A/B 实测（20 线程 60s，题库详情重读）
+基线：4,290 请求 / 71.5 QPS / avg 267ms / 25,740 条 SQL
+两级缓存：171,247 请求 / 2,857 QPS / avg 6.0ms / 120 条 SQL
+命中率 99.99%，L1 挡掉 170,690 次、只回源 20 次
+但随机读 5000 个 id 时 L1 基本兜不住，只提 2~3 倍
+end note
+
+note bottom of SENT
+熔断规则 RT>3s 压测全程未触发：
+没被压到的分支不算验证过
+AI 讲解按登录用户热点参数 10/min
+end note
+
+@enduml

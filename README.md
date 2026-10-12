@@ -45,9 +45,14 @@
 
 ![](https://pic.yupi.icu/1285/202409291634296.png)
 
-本项目架构设计图：
+本项目架构设计图（自己按请求链路重画的 8 层分层图，含观测面；PlantUML 源码在 `docs/architecture/`）：
 
-![](https://pic.yupi.icu/1285/202409291634789.png)
+![运行时分层架构](docs/architecture/architecture.png)
+
+> 灰底 `<<未落地>>` 的框是我设计但还没写的能力（Nginx 反代、MDC traceId、Actuator + Micrometer、Grafana 告警），
+> 画进图里是为了把缺口摊开讲，不当已实现来用。
+> 高并发 / 高可用各项优化的**问题 → 做法 → 实测数字 → 代价**，以及我认为这套设计里站不住的地方，
+> 集中在 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 ## 快速启动
 

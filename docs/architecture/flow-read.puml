@@ -1,0 +1,60 @@
+@startuml
+' 读路径：一次「题库详情 / 题目详情」请求在防护、限流、两级缓存之间怎么走，
+' 以及限流和熔断命中时用户看到什么。对应 README 第 5~6 节的实测。
+skinparam shadowing false
+skinparam defaultFontName "Microsoft YaHei"
+skinparam ParticipantBorderColor #9AA5B1
+skinparam DatabaseBackgroundColor #F1F5F9
+
+title 读路径时序：两级缓存 + 限流降级
+
+actor 用户 as U
+participant "BlackIpFilter\nClientIpResolver" as G
+participant "Sa-Token" as S
+participant "Controller\nSphU.entry(资源, IN, 1, userKey)" as C
+participant "Sentinel\n热点参数 60/min(IP)\n10/min(AI 按登录用户)" as SE
+participant "MultiLevelCache" as L1
+participant "Redisson\nRedis db1" as L2
+database "MySQL\nDruid" as DB
+participant "DegradeRule\nRT>3s / 异常比例" as DE
+
+U -> G : GET /api/questionBank/get/vo?id=1
+G -> S : 黑名单命中直接 403 + 40300（不再往下）
+S -> C : 未登录可匿名读，登录态解析用户
+C -> SE : 申请配额
+alt 超配额
+  SE --> C : FlowException
+  C --> U : 业务码限流响应（HTTP 仍 200，压测按 code 判定）
+else 拿到配额
+  C -> L1 : get(key)
+  alt L1 命中（判热 key，10s TTL）
+    L1 --> C : 值
+  else L1 未命中
+    C -> L2 : get(key)
+    alt L2 命中（600s ± 300s 抖动）
+      L2 --> C : 纯 JSON
+      C -> L1 : 判热达标才回填
+    else 全空
+      C -> DB : 抢 Redisson 锁单飞回源（6 条 SQL）
+      note right of DB : 没抢到锁的线程最多等 40×50ms 再读 L2\n查不到的 id 写 __NULL__ 占位 60s
+      DB --> C : 结果
+      C -> L2 : setex（带抖动）
+    end
+  end
+  C -> DE : 记录 RT / 异常
+  alt 熔断打开
+    DE --> C : DegradeException
+    C --> U : 降级返回（题库详情返回空 data；AI 讲解回落题库自带题解）
+  else 正常
+    C --> U : QuestionBankVO（与冷读响应体一致）
+  end
+end
+
+legend right
+  实测（同机 A/B，20 线程 60s）：基线 71.5 QPS / avg 267ms / 25,740 条 SQL
+  → 两级缓存 2,857 QPS / avg 6.0ms / 120 条 SQL，命中率 99.99%
+  不存在的 id：73,224 条 SQL → 50 条（各 id 只回源一次）
+  熔断分支压测全程未触发（最快样本 max 555ms），未验证
+endlegend
+
+@enduml
