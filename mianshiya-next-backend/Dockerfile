@@ -17,13 +17,10 @@ ARG MAVEN_MIRROR=https://maven.aliyun.com/repository/public
 RUN printf '<settings><mirrors><mirror><id>mirror</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>' "${MAVEN_MIRROR}" > /opt/maven-settings.xml
 
 WORKDIR /build
-# lib/ 是 system scope 依赖（hotkey-client），pom 按 ${project.basedir}/lib 引它，缺文件依赖解析直接失败
 COPY pom.xml ./
-COPY lib ./lib
 COPY src ./src
 # 用 BuildKit 缓存挂载复用本地仓库，而不是 dependency:go-offline 单独分层：
-# go-offline 会把 system scope 的本地 jar 也当成要去仓库下载的 artifact，直接构建失败（实测），
-# 而缓存挂载在「改一行业务代码」的场景下同样不会重新下载依赖，还不用维护一个预热层
+# 缓存挂载在「改一行业务代码」的场景下同样不会重新下载依赖，还不用维护一个预热层
 RUN --mount=type=cache,target=/root/.m2 mvn -B -s /opt/maven-settings.xml -DskipTests package
 
 # ---------- 运行阶段 ----------

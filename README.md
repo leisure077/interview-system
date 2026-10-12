@@ -203,7 +203,8 @@ JMeter 计划里所有线程组默认 0 线程，由脚本按场景传参；判�
   `${环境变量:默认值}`。本地不注入时默认值就是原来的地址，dev 流程零改动；容器里注入服务名即可，不用再改配置文件。
   `application-prod.yml` 里重复的硬编码地址删掉了，只留生产特有的东西（关 SQL 日志、关 Druid 监控台、文档页鉴权）。
 - **后端镜像**：多阶段。构建层 `maven:3.9-eclipse-temurin-11` + 阿里云 Maven 源，依赖仓库用 BuildKit 缓存挂载复用
-  （没用 `dependency:go-offline` 预热层：它会把 `lib/` 里那个 system scope 的本地 jar 当成要下载的 artifact，直接失败）；
+  （没用 `dependency:go-offline` 预热层：当时 pom 里还有一个 system scope 的本地 jar，会被它当成要下载的 artifact，直接失败；
+  那把死依赖后来整个删了，见第 8 节）；
   运行层 `temurin:11-jre` 只带 jar，非 root 用户跑、`HEALTHCHECK` 探未登录接口、`exec java` 让 JVM 成为 PID 1
   配合 `server.shutdown=graceful`（+ 10s 超时）把在途请求处理完再退出，实测 `docker stop` 1.3s 内退出（143）；
   堆上限 `-XX:MaxRAMPercentage=75`，改 memory limit 不用重新构建镜像。
@@ -240,14 +241,22 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 
 `.github/workflows/ci.yml` 三个 job：后端编译打包 + 跑不依赖中间件的单测、前端 ESLint + Next 构建（内置 tsc 类型检查）、两个镜像的构建。
 26 个测试类里 15 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
-不适合无人值守跑 —— 所以流水线只跑其中不依赖中间件的十一个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单、AI 提示词装配、AI 本地 Mock 生成、流式切块、密码散列契约、Gemini provider 装配/解析/重试判定，共 38 个用例），
+不适合无人值守跑 —— 所以流水线只跑其中不依赖中间件的十二个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单、AI 提示词装配、AI 本地 Mock 生成、流式切块、AI 降级回落题解、密码散列契约、Gemini provider 装配/解析/重试判定，共 43 个用例），
 其余留给本地，宁可少跑也不要一个常年红的 CI。
 
 镜像 job 在境外 runner 上会把基础镜像和仓库源覆盖回官方地址（Dockerfile 里的默认值是给国内本地构建用的镜像站），
 并用 `cache-from/to: type=gha` 缓存层，否则每次 PR 都重新下载几百个 jar。
 
+第一次推送后 CI 直接红了两个 job（后端编译打包、镜像构建），前端是绿的 —— 同一个原因：pom 里有一把 `system` scope 的本地 jar
+（`lib/hotkey-client-0.0.4-SNAPSHOT.jar`，21MB）。它被 `mianshiya-next-backend/.gitignore` 的 `*.jar` 规则挡在仓库外，
+只有原始项目作者那台机器上有这个文件，所以「编译能过」一直是我本机的错觉。后端 job 报
+`Could not find artifact ... at specified path`、镜像 job 报 `COPY lib ./lib → "/lib": not found`，都是它。
+没有把二进制提交进仓库：唯一引用它的 `config/HotKeyConfig` 连 `@Configuration` 都是注释掉的，`initHotkey()` 永不会执行，
+判热早就由 `cache/MultiLevelCache` 在进程内做了。于是删的是这五件 —— pom 里的依赖、pom 打包配置里那句为此而开的
+`includeSystemScope`、那个死配置类、`application.yml` 的 `hotkey:` 段、Dockerfile 的 `COPY lib` —— 远端和本地从此走同一条依赖树。
+
 命令都在本地验证过：`mvn -B -DskipTests package` 出包成功、
-`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest,PasswordUtilsTest,GeminiAiProviderTest"` 38 个用例全绿（26 个测试类里不依赖中间件的那十一个）、
+`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest,QuestionAiFallbackTest,PasswordUtilsTest,GeminiAiProviderTest"` 43 个用例全绿（26 个测试类里不依赖中间件的十二个）、
 `npm run lint` 通过；`npm run build` 和两个镜像都在各自的 Dockerfile 里真跑成功过（前端镜像的构建层就是这条命令）。
 
 ### 9）动态 IP 黑白名单：封一个爬虫不用重新发布
@@ -437,7 +446,6 @@ Google 侧持续 429 / 503，脚本加了 4 次线性退避（10s/20s/30s）仍�
 | 能力 | 需要补的中间件 | 打开位置 |
 | --- | --- | --- |
 | ES 兜底同步 / 三端对账定时任务 | 无（仅需避免测试期被调度） | `job/cycle/IncSyncQuestionToEs`、`job/cycle/QuestionReconciliationJob` |
-| JD HotKey 热点探测 | etcd + hotkey-worker | `config/HotKeyConfig`；默认不启用，热点判定已由 `cache/MultiLevelCache` 的进程内滑动窗口计数替代 |
 | Nacos 动态 IP 黑名单 | Nacos Server | `docker compose --profile nacos up -d nacos` 起服务，再配 `BLACKLIST_NACOS_ENABLED=true`（`@ConditionalOnProperty`，装配 `blackfilter/NacosListener`）；关闭时用 `BLACKLIST_IPS` / `mianshiya.blacklist.ips` 的本地兜底名单，Nacos 挂了或没部署都不影响进程启动 |
 
 
@@ -485,7 +493,7 @@ Google 侧持续 429 / 503，脚本加了 4 次线性退避（10s/20s/30s）仍�
 7. 管理功能扩展 | 批处理操作优化（10 多种方案）
 8. 管理功能扩展 | Druid 连接池
 9. 管理功能扩展 | 自动缓存热门题库
-10. 管理功能扩展 | HotKey 从入门到实战（有原理讲解）
+10. 管理功能扩展 | HotKey 从入门到实战（原课程章节；本项目没保留京东 hotkey 依赖，判热见上文「多级缓存」）
 
 ### 第三阶段：企业级优化和上线
 

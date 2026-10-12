@@ -209,13 +209,6 @@ cache:
     ttl-jitter-seconds: 300
     lock-lease-seconds: 30
     lock-retry-times: 40
-# 热 key 探测（京东 hotkey，默认未启用：需要额外部署 etcd + worker，
-# 启用时取消 HotKeyConfig 的 @Configuration 注释。当前由上面的本地频次统计代替）
-hotkey:
-  app-name: mianshiya
-  caffeine-size: 10000
-  push-period: 1000
-  etcd-server: http://localhost:2379
 # 配置中心
 nacos:
   config:

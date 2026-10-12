@@ -141,8 +141,10 @@ Next.js 有两个发起请求的位置，不能用同一个地址：SSR 在 Node
 ### Dockerfile 为什么要先 COPY pom 再 COPY 源码？
 
 Docker 的层缓存按指令顺序逐层比对：pom 没变时「下载依赖」这一层直接复用，改一行业务代码不会触发几百个 jar 重新下载。
-依赖层没用 `dependency:go-offline` 预热，改用 BuildKit 的 `--mount=type=cache` 挂本地仓库：go-offline 会把 pom 里
-system scope 的本地 jar（`lib/hotkey-client-*.jar`）也当成要去中央仓库下载的 artifact，直接构建失败。
+依赖层没用 `dependency:go-offline` 预热，改用 BuildKit 的 `--mount=type=cache` 挂本地仓库：当时 pom 里有一个 system scope 的本地 jar
+（`lib/hotkey-client-*.jar`），go-offline 会把它也当成要去中央仓库下载的 artifact，直接构建失败。那个 jar 被 `.gitignore` 的 `*.jar`
+挡在仓库外，只有本机能编译 —— CI 一跑就暴露了：唯一引用它的 `HotKeyConfig` 是 `@Configuration` 被注释掉的死代码，判热本来就是
+`MultiLevelCache` 自己在进程内做的。所以后来把整条依赖（jar 路径 + 配置类 + yml 里的 hotkey 段）删干净，而不是把 21MB 的二进制提交进仓库。
 同一个坑还有 Maven 的 settings 文件 —— 它必须放在挂载目录之外（`/opt/maven-settings.xml` + `mvn -s`），
 否则缓存挂载把它盖掉，镜像源静默不生效，构建退化成一圈圈慢速下载。
 
