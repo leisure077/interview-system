@@ -239,15 +239,15 @@ MYSQL_PORT=3399 REDIS_PORT=6380 BACKEND_HOST_PORT=8201 FRONTEND_HOST_PORT=3002 d
 ### 8）CI
 
 `.github/workflows/ci.yml` 三个 job：后端编译打包 + 跑不依赖中间件的单测、前端 ESLint + Next 构建（内置 tsc 类型检查）、两个镜像的构建。
-23 个测试类里 14 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
-不适合无人值守跑 —— 所以流水线只跑不依赖中间件的九个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单、AI 提示词装配、AI 本地 Mock 生成、流式切块，共 28 个用例），
+25 个测试类里 15 个是 `@SpringBootTest`，起来就要四件套全连通，其中全量同步 / ES 搜索 / OSS 上传本质是「带着环境做验证」，
+不适合无人值守跑 —— 所以流水线只跑其中不依赖中间件的十个（规则文件持久化、客户端 IP 识别、黑名单拦截、黑名单重建、布隆尺寸、可信来源白名单、AI 提示词装配、AI 本地 Mock 生成、流式切块、密码散列契约，共 32 个用例），
 其余留给本地，宁可少跑也不要一个常年红的 CI。
 
 镜像 job 在境外 runner 上会把基础镜像和仓库源覆盖回官方地址（Dockerfile 里的默认值是给国内本地构建用的镜像站），
 并用 `cache-from/to: type=gha` 缓存层，否则每次 PR 都重新下载几百个 jar。
 
 命令都在本地验证过：`mvn -B -DskipTests package` 出包成功、
-`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest"` 28 个用例全绿（23 个测试类里不依赖中间件的那九个）、
+`mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest,PasswordUtilsTest"` 32 个用例全绿（25 个测试类里不依赖中间件的那十个）、
 `npm run lint` 通过；`npm run build` 和两个镜像都在各自的 Dockerfile 里真跑成功过（前端镜像的构建层就是这条命令）。
 
 ### 9）动态 IP 黑白名单：封一个爬虫不用重新发布
@@ -319,6 +319,24 @@ Nacos 停掉后重启应用，日志显示沿用本地 2 条名单并且照样 4
 （覆盖 XFF 伪造不被采信、布隆假阴性为零且误判率贴目标、误判不变成误封、50000 条重建不炸、
 移出名单一定生效、四种「配置异常」都保留现有名单、白名单精确匹配不做前缀匹配）
 
+### 10）密码存储：全局盐 MD5 → BCrypt 随机盐 + 存量渐进迁移
+
+模板的密码存法是 `MD5("leisure" + 明文)`：一个全局盐套所有用户，同密码同密文，
+字典攻击算一次能整表比对。修的时候还挖出一个更隐蔽的 bug：种子账号的密文是按上游模板的盐
+`"yupi"` 生成的，品牌改名把代码里的盐换成了 `"leisure"`，导致演示账号从第一天起就登不进来
+（老登录把密文放进 WHERE，盐对不上就是查不到人）。
+
+方案：
+- 新密码一律 BCrypt（`cn.hutool.crypto.digest.BCrypt`，复用已有 hutool 依赖不新增）：随机盐内嵌在密文里，同一明文两次注册密文不同。
+- 登录改成「先按账号查人、再验密」：库里同时存在 BCrypt 和存量 MD5 两种密文格式，不能再拿密文当查询条件；账号不存在与密码错误回同一个提示。
+- 存量渐进迁移：MD5 校验通过说明拿到了正确明文，就地把 BCrypt(明文) 写回该用户（`updateById` 只带 id+password 两个字段），不强制全员重置、不需要批量重刷脚本；下次登录直接走 BCrypt 路径，不会重复迁移。
+- 库里存了形似 BCrypt 但内容非法的串时，`checkpw` 会抛 `IllegalArgumentException` / `StringIndexOutOfBoundsException`，统一按校验失败处理（fail closed），不给人 500。
+
+实测（本机全栈端到端，临时账号跑完即删）：注册后落库 `$2a$10$...` → 把该账号密文手动换回存量 MD5 → 登录成功且密文就地变成 BCrypt → 二次登录成功且密文不变（未重复迁移）→ 错误密码被拒。
+种子数据与活库都已改回正确的 `MD5("leisure"+"12345678")`，演示账号恢复可登录，首次登录即看到迁移效果。
+
+测试：`./mvnw test -Dtest="PasswordUtilsTest"`（4 个用例钉三条契约：BCrypt 随机盐可校验、存量 MD5 仍能登录且被判为需迁移、非法/空密文安全失败；其中盐值用重算 MD5 的方式钉死，防止再出「改了盐没同步种子」）。
+
 ## 项目收获
 
 本项目基于主流的前端 Next.js 服务端渲染和后端经典技术栈实现。
@@ -353,6 +371,7 @@ Nacos 停掉后重启应用，日志显示沿用本地 2 条名单并且照样 4
 - ⭐️ RabbitMQ 事件驱动数据同步（死信队列 + 水位线定时任务兜底）
 - ⭐️ Druid 数据库连接池 + 并发编程
 - ⭐️ Sa-Token 权限控制（同端登录互斥 + 设备识别）
+- ⭐️ BCrypt 密码散列（随机盐内嵌密文；存量全局盐 MD5 用户登录通过校验后就地渐进迁移，不强制重置）
 - ⭐️ Sentinel 流量控制（热点参数限流 + 熔断降级，规则文件持久化）
 - ⭐️ JMeter 非交互压测（一套计划按属性开关场景 + 按业务 code 判定成功 + 前后计数器差值算命中率）
 - ⭐️ 动态 IP 黑白名单（可信代理模型识别真实来源 + 配置中心秒级下发 + 整桶重建解封禁，启停靠配置不靠改代码）

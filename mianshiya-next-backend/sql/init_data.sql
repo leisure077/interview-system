@@ -5,16 +5,18 @@ use mianshiya;
 SET NAMES utf8mb4;
 
 -- 用户表初始数据（密码是 12345678）
+-- 故意保留成存量 MD5 格式（全局盐 "leisure"），首次登录即触发渐进迁移升级为 BCrypt；
+-- 品牌改名时种子密码曾错误地沿用上游模板的 MD5("yupi"+pwd)，导致这批账号一直登不进来，这里一并修正
 INSERT INTO user (id, userAccount, userPassword, unionId, mpOpenId, userName, userAvatar, userProfile, userRole)
-VALUES (1, 'user1', 'b0dd3697a192885d7c055db46155b26a', 'unionId1', 'mpOpenId1', 'user1',
+VALUES (1, 'user1', 'e02b997f09a143cbc9d500d5a8a18b40', 'unionId1', 'mpOpenId1', 'user1',
         'https://www.code-nav.cn/logo.png', '喜欢编程的小白', 'user'),
-       (2, 'user2', 'b0dd3697a192885d7c055db46155b26a', 'unionId2', 'mpOpenId2', 'user2',
+       (2, 'user2', 'e02b997f09a143cbc9d500d5a8a18b40', 'unionId2', 'mpOpenId2', 'user2',
         'https://www.code-nav.cn/logo.png', '全栈开发工程师', 'user'),
-       (3, 'user3', 'b0dd3697a192885d7c055db46155b26a', 'unionId3', 'mpOpenId3', 'user3',
+       (3, 'user3', 'e02b997f09a143cbc9d500d5a8a18b40', 'unionId3', 'mpOpenId3', 'user3',
         'https://www.code-nav.cn/logo.png', '前端爱好者', 'user'),
-       (4, 'user4', 'b0dd3697a192885d7c055db46155b26a', 'unionId4', 'mpOpenId4', 'user4',
+       (4, 'user4', 'e02b997f09a143cbc9d500d5a8a18b40', 'unionId4', 'mpOpenId4', 'user4',
         'https://www.code-nav.cn/logo.png', '后端开发工程师', 'user'),
-       (5, 'admin', 'b0dd3697a192885d7c055db46155b26a', NULL, NULL, '程序管理员', 'https://www.code-nav.cn/logo.png',
+       (5, 'admin', 'e02b997f09a143cbc9d500d5a8a18b40', NULL, NULL, '程序管理员', 'https://www.code-nav.cn/logo.png',
         '系统管理员', 'admin');
 
 -- 题库表初始数据

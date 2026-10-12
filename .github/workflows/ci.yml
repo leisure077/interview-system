@@ -29,7 +29,7 @@ jobs:
       - name: 编译打包（跳过测试，测试单独跑）
         run: mvn -B -DskipTests package
       - name: 跑不依赖中间件的单元测试
-        run: mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest" -DfailIfNoTests=true
+        run: mvn -B test -Dtest="SentinelRulesManagerTest,ClientIpResolverTest,BlackIpFilterTest,IpBlacklistTest,IpBloomFilterTest,IpWhitelistTest,AiPromptFactoryTest,MockAiProviderTest,AiStreamChunkerTest,PasswordUtilsTest" -DfailIfNoTests=true
 
   frontend:
     runs-on: ubuntu-latest
