@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1901 AND 2076;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (34, '大厂后端面试真题', '一线大厂后端真实面经题集：按面试轮次整理的高频追问，覆盖网络、操作系统、MySQL/Redis、Java、Go/C++、分布式与算法手写题，每题保留追问路径与答题要点。', '/assets/icon-security.png', 1, NOW(), NOW(), 0)
+VALUES (34, '大厂后端面试真题', '一线大厂后端真实面经题集：按面试轮次整理的高频追问，覆盖网络、操作系统、MySQL/Redis、Java、Go/C++、分布式与算法手写题，每题保留追问路径与答题要点。', '/assets/icon-backend-interview.png', 1, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

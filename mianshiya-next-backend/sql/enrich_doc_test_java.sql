@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1626 AND 1684;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (32, 'Java 自动化测试', 'Java 自动化测试面试题：接口自动化框架选型与实现、TestNG/JUnit5、RestAssured/Selenium、Maven 与 CI 集成、测试数据管理与断言体系。', '/assets/icon-java-base.png', 1, NOW(), NOW(), 0)
+VALUES (32, 'Java 自动化测试', 'Java 自动化测试面试题：接口自动化框架选型与实现、TestNG/JUnit5、RestAssured/Selenium、Maven 与 CI 集成、测试数据管理与断言体系。', '/assets/icon-java-test.png', 1, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1561 AND 1620;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (31, 'Python 自动化测试', 'Python 自动化测试面试题：接口自动化框架设计、pytest 与 unittest、requests/httpx 封装、数据驱动与用例分层、Web 自动化 Selenium/Playwright、报告与集成 CI。', '/assets/icon-javascript.png', 1, NOW(), NOW(), 0)
+VALUES (31, 'Python 自动化测试', 'Python 自动化测试面试题：接口自动化框架设计、pytest 与 unittest、requests/httpx 封装、数据驱动与用例分层、Web 自动化 Selenium/Playwright、报告与集成 CI。', '/assets/icon-python-test.png', 1, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 
