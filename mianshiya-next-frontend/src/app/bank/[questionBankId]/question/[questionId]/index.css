@@ -14,9 +14,11 @@
 
 .bank-toc-title { padding: 0 20px; }
 .bank-toc-menu { border-inline-end: 0; background: transparent; }
-.bank-toc-menu .ant-menu-item { white-space: normal; height: auto; line-height: 1.5; padding-top: 8px; padding-bottom: 8px; }
+.bank-toc-menu .ant-menu-item { height: auto !important; line-height: 1.5; padding-top: 8px; padding-bottom: 8px; white-space: normal !important; }
+.bank-toc-menu .ant-menu-title-content { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
 
-.bank-question-content { flex: 1 1 0; min-width: 0; }
+/* antd 默认 .ant-layout-content { flex: auto } 会让宽内容换行到目录下方，必须提高优先级钉死同一行 */
+#bankQuestionPage .bank-question-content.ant-layout-content { flex: 1 1 0; min-width: 0; }
 
 .bank-toc-compact { display: none; }
 
@@ -33,8 +35,8 @@
 
 /* 窄屏：目录回缩为顶部下拉，题目第一时间可见 */
 @media (max-width: 768px) {
-  .bank-toc-sider { display: none; }
-  .bank-toc-compact {
+  #bankQuestionPage .bank-toc-sider.ant-layout-sider { display: none !important; }
+  #bankQuestionPage .bank-toc-compact {
     display: block;
     flex: 0 0 100%;
     padding: 16px;
@@ -43,5 +45,5 @@
     background: #fafaf7;
   }
   .bank-toc-compact-title { display: block; margin-bottom: 8px; }
-  #bankQuestionPage .bank-question-content { flex: 0 0 100%; }
+  #bankQuestionPage .bank-question-content.ant-layout-content { flex: 0 0 100%; }
 }
