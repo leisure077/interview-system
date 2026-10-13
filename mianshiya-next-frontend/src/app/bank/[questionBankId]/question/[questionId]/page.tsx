@@ -6,6 +6,7 @@ import { Content } from "antd/es/layout/layout";
 import QuestionCard from "@/components/QuestionCard";
 import PracticeControls from "@/components/PracticeControls";
 import BankToc from "./components/BankToc";
+import QuestionNav from "./components/QuestionNav";
 import "./index.css";
 
 /**
@@ -69,6 +70,11 @@ export default async function BankQuestionPage({
         />
         <Content className="bank-question-content">
           <QuestionCard question={question} />
+          <QuestionNav
+            bankId={questionBankId}
+            itemIds={questionTocItems.map((q) => q.id)}
+            selectedId={String(question.id)}
+          />
           <PracticeControls questionId={questionId} />
         </Content>
       </Flex>
