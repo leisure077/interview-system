@@ -1,13 +1,11 @@
 "use server";
-import { Flex, Menu } from "antd";
+import { Flex } from "antd";
 import { getQuestionBankVoByIdUsingGet } from "@/api/questionBankController";
-import Title from "antd/es/typography/Title";
 import { getQuestionVoByIdUsingGet } from "@/api/questionController";
-import Sider from "antd/es/layout/Sider";
 import { Content } from "antd/es/layout/layout";
 import QuestionCard from "@/components/QuestionCard";
 import PracticeControls from "@/components/PracticeControls";
-import Link from "next/link";
+import BankToc from "./components/BankToc";
 import "./index.css";
 
 /**
@@ -55,25 +53,21 @@ export default async function BankQuestionPage({
   }
 
   // 题目菜单列表
-  const questionMenuItemList = (bank.questionPage?.records || []).map((q) => {
-    return {
-      label: (
-        <Link href={`/bank/${questionBankId}/question/${q.id}`}>{q.title}</Link>
-      ),
-      key: String(q.id),
-    };
-  });
+  const questionTocItems = (bank.questionPage?.records || []).map((q) => ({
+    id: String(q.id),
+    title: q.title || `题目 ${q.id}`,
+  }));
 
   return (
     <div id="bankQuestionPage">
-      <Flex gap={24}>
-        <Sider width={240} theme="light" style={{ padding: "24px 0" }}>
-          <Title level={4} style={{ padding: "0 20px" }}>
-            {bank.title}
-          </Title>
-          <Menu items={questionMenuItemList} selectedKeys={[String(question.id)]} />
-        </Sider>
-        <Content>
+      <Flex gap={24} wrap>
+        <BankToc
+          bankId={questionBankId}
+          bankTitle={bank.title || "题库"}
+          items={questionTocItems}
+          selectedId={String(question.id)}
+        />
+        <Content className="bank-question-content">
           <QuestionCard question={question} />
           <PracticeControls questionId={questionId} />
         </Content>

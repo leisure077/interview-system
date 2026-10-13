@@ -1,9 +1,47 @@
 #bankQuestionPage { width: 100%; }
-#bankQuestionPage .ant-layout-sider { border: 1px solid #dedfd9; border-radius: 14px; background: #fafaf7 !important; }
-#bankQuestionPage .ant-menu { border-inline-end: 0; background: transparent; }
-#bankQuestionPage .ant-layout-content { min-width: 0; }
 
+.bank-toc-sider {
+  border: 1px solid #dedfd9;
+  border-radius: 14px;
+  background: #fafaf7 !important;
+  position: sticky;
+  top: 84px;
+  align-self: flex-start;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  padding: 24px 0 !important;
+}
+
+.bank-toc-title { padding: 0 20px; }
+.bank-toc-menu { border-inline-end: 0; background: transparent; }
+.bank-toc-menu .ant-menu-item { white-space: normal; height: auto; line-height: 1.5; padding-top: 8px; padding-bottom: 8px; }
+
+.bank-question-content { flex: 1 1 0; min-width: 0; }
+
+.bank-toc-compact { display: none; }
+
+/* 中屏：目录收窄 */
+@media (max-width: 992px) {
+  .bank-toc-sider,
+  .bank-toc-sider.ant-layout-sider {
+    width: 180px !important;
+    min-width: 180px !important;
+    max-width: 180px !important;
+    flex: 0 0 180px !important;
+  }
+}
+
+/* 窄屏：目录回缩为顶部下拉，题目第一时间可见 */
 @media (max-width: 768px) {
-  #bankQuestionPage > .ant-flex { flex-direction: column; }
-  #bankQuestionPage .ant-layout-sider { width: 100% !important; max-width: 100% !important; flex: auto !important; }
+  .bank-toc-sider { display: none; }
+  .bank-toc-compact {
+    display: block;
+    flex: 0 0 100%;
+    padding: 16px;
+    border: 1px solid #dedfd9;
+    border-radius: 14px;
+    background: #fafaf7;
+  }
+  .bank-toc-compact-title { display: block; margin-bottom: 8px; }
+  #bankQuestionPage .bank-question-content { flex: 0 0 100%; }
 }
