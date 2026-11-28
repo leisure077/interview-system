@@ -22,4 +22,9 @@ public interface SentinelConstant {
      * 单 IP 配额挡不住同一台出口 NAT 后面的很多人
      */
     String questionAiExplain = "questionAiExplain";
+
+    /**
+     * Agent 对话接口限流：按登录用户计数，对话一次可能包含多轮模型 + 工具调用
+     */
+    String agentChat = "agentChat";
 }

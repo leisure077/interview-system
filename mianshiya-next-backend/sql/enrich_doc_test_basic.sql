@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=30「软件测试与业务测试」 <- 文档题目分类入库
 --
 -- 覆盖章节：测试基础、web测试、App测试、H5测试、小程序测试、接口测试
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1401 AND 1548;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (30, '软件测试与业务测试', '软件测试与业务测试高频面试题：测试流程与方法论、用例设计（等价类/边界值/场景法）、Web/App/H5/小程序专项测试、接口测试、缺陷管理与线上事故复盘。', '/assets/icon-testing.png', 1, NOW(), NOW(), 0)
+VALUES (30, '软件测试与业务测试', '软件测试与业务测试高频面试题：测试流程与方法论、用例设计（等价类/边界值/场景法）、Web/App/H5/小程序专项测试、接口测试、缺陷管理与线上事故复盘。', '/assets/icon-testing.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

@@ -1,5 +1,6 @@
 package com.leisure.mianshiya.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckRole;
 import com.alibaba.csp.sentinel.annotation.SentinelResource;
 import com.alibaba.csp.sentinel.slots.block.BlockException;
@@ -13,6 +14,8 @@ import com.leisure.mianshiya.common.ResultUtils;
 import com.leisure.mianshiya.constant.UserConstant;
 import com.leisure.mianshiya.exception.BusinessException;
 import com.leisure.mianshiya.exception.ThrowUtils;
+import com.leisure.mianshiya.guard.QuestionBankCreator;
+import com.leisure.mianshiya.guard.QuestionBankGuard;
 import com.leisure.mianshiya.model.dto.question.QuestionQueryRequest;
 import com.leisure.mianshiya.model.dto.questionBank.QuestionBankAddRequest;
 import com.leisure.mianshiya.model.dto.questionBank.QuestionBankEditRequest;
@@ -55,6 +58,12 @@ public class QuestionBankController {
     @Resource
     private BankDetailCache bankDetailCache;
 
+    @Resource
+    private QuestionBankGuard questionBankGuard;
+
+    @Resource
+    private QuestionBankCreator questionBankCreator;
+
     // region 增删改查
 
     /**
@@ -65,22 +74,14 @@ public class QuestionBankController {
      * @return
      */
     @PostMapping("/add")
-    @SaCheckRole(UserConstant.ADMIN_ROLE)
+    @SaCheckLogin
     public BaseResponse<Long> addQuestionBank(@RequestBody QuestionBankAddRequest questionBankAddRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(questionBankAddRequest == null, ErrorCode.PARAMS_ERROR);
-        // todo 在此处将实体类和 DTO 进行转换
-        QuestionBank questionBank = new QuestionBank();
-        BeanUtils.copyProperties(questionBankAddRequest, questionBank);
-        // 数据校验
-        questionBankService.validQuestionBank(questionBank, true);
-        // todo 填充默认值
         User loginUser = userService.getLoginUser(request);
-        questionBank.setUserId(loginUser.getId());
-        // 写入数据库
-        boolean result = questionBankService.save(questionBank);
-        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
-        // 返回新写入的数据 id
-        long newQuestionBankId = questionBank.getId();
+        // 校验、限额、限流、审计都在 QuestionBankCreator 内统一完成（AI 建库走同一入口）
+        long newQuestionBankId = questionBankCreator.create(loginUser.getId(),
+                questionBankAddRequest.getTitle(), questionBankAddRequest.getDescription(),
+                questionBankAddRequest.getPicture());
         return ResultUtils.success(newQuestionBankId);
     }
 
@@ -92,7 +93,7 @@ public class QuestionBankController {
      * @return
      */
     @PostMapping("/delete")
-    @SaCheckRole(UserConstant.ADMIN_ROLE)
+    @SaCheckLogin
     public BaseResponse<Boolean> deleteQuestionBank(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -109,6 +110,7 @@ public class QuestionBankController {
         // 操作数据库
         boolean result = questionBankService.removeById(id);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+        questionBankGuard.audit("DELETE", user.getId(), id);
         return ResultUtils.success(true);
     }
 
@@ -285,7 +287,7 @@ public class QuestionBankController {
      * @return
      */
     @PostMapping("/edit")
-    @SaCheckRole(UserConstant.ADMIN_ROLE)
+    @SaCheckLogin
     public BaseResponse<Boolean> editQuestionBank(@RequestBody QuestionBankEditRequest questionBankEditRequest, HttpServletRequest request) {
         if (questionBankEditRequest == null || questionBankEditRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);

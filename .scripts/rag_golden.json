@@ -1,0 +1,26 @@
+{
+  "version": "v1",
+  "desc": "RAG 评测回归集：对口=标题近原文；近似=口语化改述；无关=题库外领域（只记录命中不判分）",
+  "cases": [
+    {"id": "exact-01", "type": "对口", "query": "HashMap的put过程", "expected": 205},
+    {"id": "exact-02", "type": "对口", "query": "SQL 注入", "expected": 53},
+    {"id": "exact-03", "type": "对口", "query": "JavaScript 闭包的应用", "expected": 12},
+    {"id": "exact-04", "type": "对口", "query": "Kubernetes 核心概念", "expected": 61},
+    {"id": "exact-05", "type": "对口", "query": "Dockerfile 优化", "expected": 62},
+    {"id": "exact-06", "type": "对口", "query": "XSS 与 CSRF", "expected": 51},
+    {"id": "exact-07", "type": "对口", "query": "CompletableFuture", "expected": 164},
+    {"id": "exact-08", "type": "对口", "query": "观察者模式", "expected": 42},
+    {"id": "para-01", "type": "近似", "query": "HTTPS 握手为什么要用数字证书", "expected": 7},
+    {"id": "para-02", "type": "近似", "query": "HashMap 查找一个 key 的内部流程是怎样的", "expected": 204},
+    {"id": "para-03", "type": "近似", "query": "为什么存金额要用 BigDecimal 而不是 double", "expected": 116},
+    {"id": "para-04", "type": "近似", "query": "线程安全的 List 有哪些实现，写时复制是怎么回事", "expected": 194},
+    {"id": "para-05", "type": "近似", "query": "React 更新时是怎么对比新旧虚拟 DOM 节点的", "expected": 28},
+    {"id": "para-06", "type": "近似", "query": "重写 equals 为什么必须同时重写 hashCode", "expected": 157},
+    {"id": "para-07", "type": "近似", "query": "双重检查锁定的单例为什么字段要加 volatile", "expected": 169},
+    {"id": "para-08", "type": "近似", "query": "CAP 理论之下分布式事务该如何取舍", "expected": 59},
+    {"id": "irrel-01", "type": "无关", "query": "红烧肉怎么做才软烂不腻", "expected": null},
+    {"id": "irrel-02", "type": "无关", "query": "明天上海天气怎么样适合穿什么", "expected": null},
+    {"id": "irrel-03", "type": "无关", "query": "周杰伦有哪些经典专辑", "expected": null},
+    {"id": "irrel-04", "type": "无关", "query": "出国旅游办护照签证流程", "expected": null}
+  ]
+}

@@ -15,6 +15,7 @@ import { userLogoutUsingPost } from "@/api/userController";
 import { setLoginUser } from "@/stores/loginUser";
 import { DEFAULT_USER } from "@/constants/user";
 import SearchInput from "@/layouts/BasicLayout/components/SearchInput";
+import AiAssistant from "@/components/AiAssistant";
 import { getErrorMessage } from "@/utils/error";
 import "./index.css";
 
@@ -162,6 +163,8 @@ export default function BasicLayout({ children }: Props) {
         >
           {children}
         </ProLayout>
+        {/* 墨师：全局 AI 导学助手（登录后常驻，可拖拽悬浮球 + 侧滑面板） */}
+        <AiAssistant />
       </div>
     </ConfigProvider>
   );

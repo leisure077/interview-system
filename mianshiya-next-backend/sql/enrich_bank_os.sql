@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库重写：id=7 ->「操作系统」
 --
 -- 内容来源：全部为本次原创撰写，考点范围参考 2024-2026 年面经高频分布，未搬运任何博客/公众号/电子书原文
@@ -22,7 +22,7 @@ WHERE `id` IN (7,11,36,37,38)
 
 -- 3) 题库信息
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (7, '操作系统', '操作系统高频面试题：进程线程与调度、虚拟内存与缺页、文件系统与 I/O 多路复用、零拷贝、并发原语与内存屏障、中断与系统调用、容器隔离，以及线上 CPU/内存/IO 排障实战。', '/assets/icon-os.png', 1, NOW(), NOW(), 0)
+VALUES (7, '操作系统', '操作系统高频面试题：进程线程与调度、虚拟内存与缺页、文件系统与 I/O 多路复用、零拷贝、并发原语与内存屏障、中断与系统调用、容器隔离，以及线上 CPU/内存/IO 排障实战。', '/assets/icon-os.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

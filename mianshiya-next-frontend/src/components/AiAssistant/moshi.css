@@ -1,0 +1,129 @@
+/* 墨师形象状态动画。
+ * 全部动画遵守 prefers-reduced-motion：用户系统关闭动效时静止。 */
+
+.moshi {
+  display: block;
+  overflow: visible;
+}
+
+.moshi .moshi-happy-eyes,
+.moshi .moshi-sparks {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+/* idle：呼吸浮动 */
+.moshi-idle {
+  animation: moshi-breathe 3s ease-in-out infinite;
+}
+
+.moshi-idle .moshi-eye {
+  animation: moshi-blink 4s infinite;
+}
+
+/* thinking：头顶弧线旋转（transform-origin 用 fill-box 中心，兼容现代浏览器） */
+.moshi-thinking .moshi-think-arc {
+  animation: moshi-spin 1.2s linear infinite;
+  transform-origin: 64px 24px;
+}
+
+.moshi-thinking .moshi-eye {
+  transform: translateY(-2px);
+  transition: transform 0.3s ease;
+}
+
+/* speaking：口型开合 */
+.moshi-speaking .moshi-mouth {
+  animation: moshi-talk 0.24s ease-in-out infinite alternate;
+}
+
+/* celebrate：眯眼 + 粒子，粒子只闪现一次后停留 */
+.moshi-celebrate .moshi-happy-eyes {
+  opacity: 1;
+}
+
+.moshi-celebrate .moshi-mouth {
+  transform: translateY(2px);
+}
+
+.moshi-celebrate .moshi-sparks {
+  opacity: 1;
+  animation: moshi-pop 0.5s ease-out 1;
+}
+
+/* 悬浮球生成中：脉冲描边 */
+.moshi-float-pulse {
+  animation: moshi-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes moshi-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes moshi-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes moshi-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes moshi-talk {
+  from {
+    ry: 3;
+  }
+  to {
+    ry: 7;
+  }
+}
+
+@keyframes moshi-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes moshi-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(38, 54, 45, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(38, 54, 45, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moshi-idle,
+  .moshi-idle .moshi-eye,
+  .moshi-thinking .moshi-think-arc,
+  .moshi-speaking .moshi-mouth,
+  .moshi-celebrate .moshi-sparks,
+  .moshi-float-pulse {
+    animation: none;
+  }
+}

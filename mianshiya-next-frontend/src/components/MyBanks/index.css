@@ -1,0 +1,49 @@
+.my-banks {
+  margin-top: 24px;
+  padding: 20px 24px;
+  border: 1px solid #dedfd9;
+  border-radius: 16px;
+  background: #fafaf7;
+}
+
+.my-banks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.my-banks-count {
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+.my-banks-desc {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #7b837c;
+  font-size: 12.5px;
+}
+
+.my-banks-tag {
+  margin: 0;
+  border-radius: 999px;
+  border-color: #e2e7e1;
+  background: #f2f4f0;
+  color: #5f6962;
+  font-size: 11px;
+}
+
+.my-banks-login {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding: 18px 24px;
+  border: 1px dashed #d7dcd6;
+  border-radius: 16px;
+  background: #f7f8f4;
+}

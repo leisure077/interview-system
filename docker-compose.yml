@@ -40,6 +40,7 @@ services:
       - ./mianshiya-next-backend/sql/init_data.sql:/docker-entrypoint-initdb.d/02_init_data.sql:ro
       - ./mianshiya-next-backend/sql/fill_question_difficulty_analysis.sql:/docker-entrypoint-initdb.d/03_fill_question_difficulty_analysis.sql:ro
       - ./mianshiya-next-backend/sql/expand_question_bank.sql:/docker-entrypoint-initdb.d/04_expand_question_bank.sql:ro
+      - ./mianshiya-next-backend/sql/add_ai_solve_tables.sql:/docker-entrypoint-initdb.d/05_add_ai_solve_tables.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p123456"]
       interval: 5s

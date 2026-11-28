@@ -156,6 +156,9 @@ yarn-error.log*
 .env
 .env.local
 .env.*.local
+# IDEA / java -jar 自动加载的本地真实 AI 配置，含 API Key，禁止提交
+mianshiya-next-backend/config/application.yml
+mianshiya-next-backend/config/application-*.yml
 
 ### 操作系统 ###
 Thumbs.db
@@ -180,3 +183,12 @@ mianshiya-next-backend/sentinel/
 ### 评测脚本的 Python 字节码缓存 ###
 __pycache__/
 *.pyc
+
+### 本机启动产物（.scripts 下的启动脚本生成，随环境变化不入库）###
+backend-run.log
+backend-run.err.log
+frontend-run.log
+frontend-run.err.log
+.logs/
+mianshiya-next-backend/cp.txt
+mianshiya-next-backend/args.txt

@@ -9,16 +9,21 @@ import com.rabbitmq.client.Channel;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
 import java.io.IOException;
 
 /**
- * 消费题目变更消息，回查 MySQL 后镜像到 ES
+ * 消费题目变更消息，回查 MySQL 后镜像到 ES。
+ * <p>
+ * 装配条件用配置属性：@ConditionalOnBean(RabbitTemplate) 在普通 @Component 上永远为 false（见 QuestionChangeEventListener）；
+ * ES 客户端由 ElasticsearchClientConfig 手动声明，运行期不可用时由消费逻辑自行降级。
  */
 @Component
 @Slf4j
+@ConditionalOnProperty(name = "spring.rabbitmq.host")
 public class QuestionSyncConsumer {
 
     @Resource
@@ -35,7 +40,8 @@ public class QuestionSyncConsumer {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
         try {
             Question question = questionMapper.getQuestionByIdWithDelete(questionId);
-            if (question == null) {
+            // 删题是逻辑删除：行还在但 isDelete=1，必须按标记分流，否则已删题目会残留在 ES 搜索里
+            if (question == null || Integer.valueOf(1).equals(question.getIsDelete())) {
                 questionEsDao.deleteById(questionId);
             } else {
                 questionEsDao.save(QuestionEsDTO.objToDto(question));

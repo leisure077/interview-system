@@ -26,6 +26,16 @@ public class RabbitMqConfig {
 
     public static final String QUESTION_SYNC_DEAD_QUEUE = "question.sync.dead.queue";
 
+    public static final String QUESTION_RAG_EXCHANGE = "question.rag.exchange";
+
+    public static final String QUESTION_RAG_QUEUE = "question.rag.queue";
+
+    public static final String QUESTION_RAG_ROUTING_KEY = "question.rag";
+
+    public static final String QUESTION_RAG_DLX = "question.rag.dlx";
+
+    public static final String QUESTION_RAG_DEAD_QUEUE = "question.rag.dead.queue";
+
     @Bean
     public DirectExchange questionSyncExchange() {
         return new DirectExchange(QUESTION_SYNC_EXCHANGE, true, false);
@@ -65,5 +75,38 @@ public class RabbitMqConfig {
     @Bean
     public MessageConverter messageConverter() {
         return new Jackson2JsonMessageConverter();
+    }
+
+    @Bean
+    public DirectExchange questionRagExchange() {
+        return new DirectExchange(QUESTION_RAG_EXCHANGE, true, false);
+    }
+
+    @Bean
+    public Queue questionRagQueue() {
+        return QueueBuilder.durable(QUESTION_RAG_QUEUE)
+                .deadLetterExchange(QUESTION_RAG_DLX)
+                .deadLetterRoutingKey(QUESTION_RAG_ROUTING_KEY)
+                .build();
+    }
+
+    @Bean
+    public Binding questionRagBinding(Queue questionRagQueue, DirectExchange questionRagExchange) {
+        return BindingBuilder.bind(questionRagQueue).to(questionRagExchange).with(QUESTION_RAG_ROUTING_KEY);
+    }
+
+    @Bean
+    public DirectExchange questionRagDlx() {
+        return new DirectExchange(QUESTION_RAG_DLX, true, false);
+    }
+
+    @Bean
+    public Queue questionRagDeadQueue() {
+        return QueueBuilder.durable(QUESTION_RAG_DEAD_QUEUE).build();
+    }
+
+    @Bean
+    public Binding questionRagDeadBinding(Queue questionRagDeadQueue, DirectExchange questionRagDlx) {
+        return BindingBuilder.bind(questionRagDeadQueue).to(questionRagDlx).with(QUESTION_RAG_ROUTING_KEY);
     }
 }

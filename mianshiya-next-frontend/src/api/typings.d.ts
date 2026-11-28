@@ -89,6 +89,18 @@ declare namespace API {
     message?: string;
   };
 
+  type BaseResponseQuestionFilterVO_ = {
+    code?: number;
+    data?: QuestionFilterVO;
+    message?: string;
+  };
+
+  type BaseResponseListString_ = {
+    code?: number;
+    data?: string[];
+    message?: string;
+  };
+
   type BaseResponseString_ = {
     code?: number;
     data?: string;
@@ -487,6 +499,25 @@ declare namespace API {
     tags?: string[];
     title?: string;
     userId?: number;
+    /** 做题类型 key（见 GET /api/question/filters） */
+    typeKey?: string;
+    /** 做题类型 key 列表（多选，组内 OR） */
+    typeKeys?: string[];
+    /** 岗位 key（见 GET /api/question/filters） */
+    jobKey?: string;
+    /** 岗位 key 列表（多选，组内 OR） */
+    jobKeys?: string[];
+  };
+
+  type QuestionFilterOption = {
+    key?: string;
+    label?: string;
+    deprecated?: boolean;
+  };
+
+  type QuestionFilterVO = {
+    types?: QuestionFilterOption[];
+    jobs?: QuestionFilterOption[];
   };
 
   type QuestionUpdateRequest = {

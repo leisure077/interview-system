@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=27「C++ 面试」 <- 文档题目分类入库
 --
 -- 覆盖章节：C++基础、为什么一般构造函数定义为虚函数？析构函数不定义为虚函数？、C++编译、C++面向对象、C++ 类相关、C++ 语言特性、C++ STL、C++智能指针、C++内存管理、C++新特性、C++问题排查
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1121 AND 1232;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (27, 'C++ 面试', 'C++ 高频面试题：语言基础与编译链接、面向对象与虚函数表、类与特殊成员函数、STL 容器与迭代器失效、智能指针与内存管理、内存泄漏与问题排查，以及 C++11/14/17 新特性。', '/assets/icon-cpp.png', 1, NOW(), NOW(), 0)
+VALUES (27, 'C++ 面试', 'C++ 高频面试题：语言基础与编译链接、面向对象与虚函数表、类与特殊成员函数、STL 容器与迭代器失效、智能指针与内存管理、内存泄漏与问题排查，以及 C++11/14/17 新特性。', '/assets/icon-cpp.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

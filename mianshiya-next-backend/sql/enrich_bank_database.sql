@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库重写：id=6「数据库原理」->「MySQL 与 Redis」
 --
 -- 内容来源：全部为本次原创撰写（题目、答案、代码示例均为新写，未从任何博客/公众号/电子书搬运）。
@@ -25,7 +25,7 @@ WHERE `id` IN (6,19,33,34,35)
 
 -- 3) 题库信息更新（标题/描述/图标/编辑时间）
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (6, 'MySQL 与 Redis', '后端面试必问的两块存储：InnoDB 索引/事务/MVCC/日志/复制/分库分表，以及 Redis 数据结构/持久化/缓存一致性与分布式锁', '/assets/icon-database.png', 1, NOW(), NOW(), 0)
+VALUES (6, 'MySQL 与 Redis', '后端面试必问的两块存储：InnoDB 索引/事务/MVCC/日志/复制/分库分表，以及 Redis 数据结构/持久化/缓存一致性与分布式锁', '/assets/icon-database.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

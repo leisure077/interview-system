@@ -1,6 +1,7 @@
 package com.leisure.mianshiya.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -22,6 +23,7 @@ import com.leisure.mianshiya.model.vo.QuestionVO;
 import com.leisure.mianshiya.model.vo.UserVO;
 import com.leisure.mianshiya.service.QuestionBankQuestionService;
 import com.leisure.mianshiya.service.QuestionAiAnalysisService;
+import com.leisure.mianshiya.service.QuestionFilterService;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
 import com.leisure.mianshiya.utils.SqlUtils;
@@ -46,6 +48,8 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -67,7 +71,7 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
     @Resource
     private QuestionBankQuestionService questionBankQuestionService;
 
-    @Resource
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ElasticsearchRestTemplate elasticsearchRestTemplate;
 
     @Resource
@@ -81,6 +85,9 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
 
     @Resource
     private QuestionAiAnalysisService questionAiAnalysisService;
+
+    @Resource
+    private QuestionFilterService questionFilterService;
 
     /**
      * 题目详情缓存过期时间（秒），只是兜底，正常失效走写后事件清除
@@ -139,6 +146,10 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         String sortField = questionQueryRequest.getSortField();
         String sortOrder = questionQueryRequest.getSortOrder();
         List<String> tagList = questionQueryRequest.getTags();
+        String typeKey = questionQueryRequest.getTypeKey();
+        String jobKey = questionQueryRequest.getJobKey();
+        List<String> typeKeys = questionQueryRequest.getTypeKeys();
+        List<String> jobKeys = questionQueryRequest.getJobKeys();
         Long userId = questionQueryRequest.getUserId();
         String answer = questionQueryRequest.getAnswer();
         Integer priority = questionQueryRequest.getPriority();
@@ -152,12 +163,11 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
         queryWrapper.like(StringUtils.isNotBlank(title), "title", title);
         queryWrapper.like(StringUtils.isNotBlank(content), "content", content);
         queryWrapper.like(StringUtils.isNotBlank(answer), "answer", answer);
-        // JSON 数组查询
-        if (CollUtil.isNotEmpty(tagList)) {
-            for (String tag : tagList) {
-                queryWrapper.like("tags", "\"" + tag + "\"");
-            }
-        }
+        // JSON 数组查询：标签多选取并集（命中任一选中标签即算选中，不要求全部符合）
+        applyTagOrGroup(queryWrapper, tagList);
+        // 做题类型 / 岗位：key 解析为标签集合，组内 OR，组间 AND（单选 key 与多选 keys 合并）
+        applyTagOrGroup(queryWrapper, mergeTagGroups(questionFilterService::resolveTypeTags, typeKey, typeKeys));
+        applyTagOrGroup(queryWrapper, mergeTagGroups(questionFilterService::resolveJobTags, jobKey, jobKeys));
         // 精确查询
         queryWrapper.ne(ObjectUtils.isNotEmpty(notId), "id", notId);
         queryWrapper.eq(ObjectUtils.isNotEmpty(id), "id", id);
@@ -168,6 +178,40 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
                 sortOrder.equals(CommonConstant.SORT_ORDER_ASC),
                 sortField);
         return queryWrapper;
+    }
+
+    /**
+     * 标签组查询：组内任一标签命中的 OR 条件，空集合不追加条件
+     */
+    private void applyTagOrGroup(QueryWrapper<Question> queryWrapper, List<String> tags) {
+        if (CollUtil.isEmpty(tags)) {
+            return;
+        }
+        queryWrapper.and(inner -> {
+            for (int i = 0; i < tags.size(); i++) {
+                if (i > 0) {
+                    inner.or();
+                }
+                inner.like("tags", "\"" + tags.get(i) + "\"");
+            }
+        });
+    }
+
+    /**
+     * 合并单选 key 与多选 keys 解析出的标签（去重，保持顺序）
+     */
+    private List<String> mergeTagGroups(java.util.function.Function<String, List<String>> resolver,
+                                        String singleKey, List<String> keys) {
+        Set<String> merged = new LinkedHashSet<>();
+        if (StringUtils.isNotBlank(singleKey)) {
+            merged.addAll(resolver.apply(singleKey));
+        }
+        if (CollUtil.isNotEmpty(keys)) {
+            for (String key : keys) {
+                merged.addAll(resolver.apply(key));
+            }
+        }
+        return new ArrayList<>(merged);
     }
 
     /**
@@ -325,12 +369,11 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
             }
             boolQueryBuilder.filter(QueryBuilders.termsQuery("id", questionIdSet));
         }
-        // 必须包含所有标签。tags 是 text 类型，term 查的是分词后的词元（会被小写化），
+        // 标签多选取并集：命中任一选中标签即召回（与 DB 查询语义保持一致）
+        // tags 是 text 类型，term 查的是分词后的词元（会被小写化），
         // 必须用 .keyword 子字段做精确匹配
         if (CollUtil.isNotEmpty(tags)) {
-            for (String tag : tags) {
-                boolQueryBuilder.filter(QueryBuilders.termQuery("tags.keyword", tag));
-            }
+            boolQueryBuilder.filter(QueryBuilders.termsQuery("tags.keyword", tags));
         }
         // 按关键词检索
         if (StringUtils.isNotBlank(searchText)) {
@@ -372,6 +415,10 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
                 .withPageable(pageRequest)
                 .withSorts(sortBuilders)
                 .build();
+        if (elasticsearchRestTemplate == null) {
+            // ES 未部署时降级到 MySQL LIKE 搜索：保证核心搜索链路不因为 ES 挂了而彻底不可用
+            return listQuestionByPage(questionQueryRequest);
+        }
         SearchHits<QuestionEsDTO> searchHits = elasticsearchRestTemplate.search(searchQuery, QuestionEsDTO.class);
         // 复用 MySQL / MyBatis Plus 的分页对象，封装返回结果
         Page<Question> page = new Page<>();
@@ -444,6 +491,35 @@ public class QuestionServiceImpl extends ServiceImpl<QuestionMapper, Question> i
                 .forEach(bankDetailCache::refresh);
         // AI 讲解是拿旧题面生成的派生内容，题面一改它就是错的，必须一起作废
         questionAiAnalysisService.invalidate(questionId);
+    }
+
+    /**
+     * 全部标签：遍历 tags 字段去重，并按出现频率降序，供筛选下拉展示
+     */
+    @Override
+    public List<String> listAllTags() {
+        List<Question> questions = this.list(Wrappers.<Question>query().select("tags"));
+        Map<String, Long> counter = new HashMap<>();
+        for (Question question : questions) {
+            if (StringUtils.isBlank(question.getTags())) {
+                continue;
+            }
+            try {
+                List<String> tags = JSONUtil.toList(question.getTags(), String.class);
+                for (String tag : tags) {
+                    String normalized = StringUtils.trimToNull(tag);
+                    if (normalized != null) {
+                        counter.merge(normalized, 1L, Long::sum);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("解析题目标签失败，questionId={}", question.getId());
+            }
+        }
+        return counter.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toList());
     }
 
 }

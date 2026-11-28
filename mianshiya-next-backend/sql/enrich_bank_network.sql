@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库重写：id=8 ->「网络协议」
 --
 -- 内容来源：全部为本次原创撰写，考点范围参考 2024-2026 年面经高频分布，未搬运任何博客/公众号/电子书原文
@@ -22,7 +22,7 @@ WHERE `id` IN (8,10,39,40,41)
 
 -- 3) 题库信息
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (8, '网络协议', '计算机网络高频面试题：TCP/UDP、握手挥手、拥塞控制、HTTP/1.1-2-3、HTTPS/TLS、DNS 与 CDN、WebSocket/SSE，以及真实线上排障思路。', '/assets/icon-network.png', 1, NOW(), NOW(), 0)
+VALUES (8, '网络协议', '计算机网络高频面试题：TCP/UDP、握手挥手、拥塞控制、HTTP/1.1-2-3、HTTPS/TLS、DNS 与 CDN、WebSocket/SSE，以及真实线上排障思路。', '/assets/icon-network.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

@@ -36,9 +36,16 @@ public class SentinelRulesManager {
     private final File ruleDir = new File(System.getProperty("user.dir"), "sentinel");
 
     @PostConstruct
-    public void initRules() throws Exception {
-        seedRuleFiles();
-        listenRules();
+    public void initRules() {
+        try {
+            seedRuleFiles();
+            listenRules();
+            log.info("[Sentinel] 规则热加载初始化完成");
+        } catch (Exception e) {
+            // Sentinel 日志目录权限问题（Windows 上 .lck 文件 AccessDenied）、或规则数据源初始化失败
+            // 都只影响限流熔断规则的热生效，不阻断主业务启动
+            log.warn("[Sentinel] 规则热加载初始化失败，降级为无热生效模式: {}", e.getMessage());
+        }
     }
 
     /**
@@ -80,7 +87,12 @@ public class SentinelRulesManager {
                 .setParamIdx(0) // 第 0 个附加参数是登录用户 id
                 .setCount(10)
                 .setDurationInSec(60);
-        return Arrays.asList(listRule, aiRule);
+
+        ParamFlowRule agentRule = new ParamFlowRule(SentinelConstant.agentChat)
+                .setParamIdx(0) // 第 0 个附加参数是登录用户 id
+                .setCount(20)
+                .setDurationInSec(60);
+        return Arrays.asList(listRule, aiRule, agentRule);
     }
 
     /**
@@ -121,7 +133,24 @@ public class SentinelRulesManager {
                 .setStatIntervalMs(60 * 1000)
                 .setMinRequestAmount(5);
 
-        return Arrays.asList(slowCallRule, errorRateRule, aiSlowCallRule, aiErrorRateRule);
+        // Agent 一次对话可能串多轮模型 + 工具，阈值比单题讲解更宽松
+        DegradeRule agentSlowCallRule = new DegradeRule(SentinelConstant.agentChat)
+                .setGrade(CircuitBreakerStrategy.SLOW_REQUEST_RATIO.getType())
+                .setCount(30000)
+                .setSlowRatioThreshold(0.5)
+                .setTimeWindow(60)
+                .setStatIntervalMs(60 * 1000)
+                .setMinRequestAmount(5);
+
+        DegradeRule agentErrorRateRule = new DegradeRule(SentinelConstant.agentChat)
+                .setGrade(CircuitBreakerStrategy.ERROR_RATIO.getType())
+                .setCount(0.5)
+                .setTimeWindow(60)
+                .setStatIntervalMs(60 * 1000)
+                .setMinRequestAmount(5);
+
+        return Arrays.asList(slowCallRule, errorRateRule, aiSlowCallRule, aiErrorRateRule,
+                agentSlowCallRule, agentErrorRateRule);
     }
 
     /**

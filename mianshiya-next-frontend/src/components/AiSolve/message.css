@@ -1,0 +1,120 @@
+/* 对话气泡：与站内「墨绿 + 宣纸」配色保持一致，头像统一使用墨师形象 */
+
+.ai-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.ai-chat-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 86%;
+}
+
+.ai-chat-row.is-assistant {
+  margin-right: auto;
+}
+
+.ai-chat-row.is-user {
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.ai-chat-avatar {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.ai-chat-avatar-assistant {
+  border: 1px solid #dfe9e0;
+  background: #eef7f1;
+}
+
+.ai-chat-avatar-user {
+  border: 1px solid #26362d;
+  background: #26362d;
+  color: #f5f5f0;
+  font-size: 15px;
+}
+
+.ai-chat-bubble {
+  min-width: 44px;
+  padding: 11px 14px;
+  border: 1px solid #e6e8e2;
+  border-radius: 4px 16px 16px 16px;
+  background: #fff;
+  color: #262b27;
+  font-size: 13.5px;
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.ai-chat-row.is-user .ai-chat-bubble {
+  border-color: #d8e6dc;
+  border-radius: 16px 4px 16px 16px;
+  background: #e8f2ea;
+}
+
+.ai-chat-user-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.ai-chat-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #5f7a68;
+  font-size: 13px;
+}
+
+.ai-chat-thinking-dots {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  padding-bottom: 2px;
+}
+
+.ai-chat-thinking-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #7fa18c;
+  animation: ai-chat-dot 1.2s infinite ease-in-out;
+}
+
+.ai-chat-thinking-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.ai-chat-thinking-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes ai-chat-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 640px) {
+  .ai-chat-row {
+    max-width: 94%;
+  }
+}

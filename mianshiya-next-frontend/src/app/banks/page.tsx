@@ -1,7 +1,7 @@
-"use server";
 import Title from "antd/es/typography/Title";
 import { listQuestionBankVoByPageUsingPost } from "@/api/questionBankController";
 import QuestionBankList from "@/components/QuestionBankList";
+import MyBanks from "@/components/MyBanks";
 import "./index.css";
 
 /**
@@ -26,6 +26,7 @@ export default async function BanksPage() {
   return (
     <div id="banksPage" className="max-width-content">
       <Title level={3}>题库大全</Title>
+      <MyBanks />
       <QuestionBankList questionBankList={questionBankList} />
     </div>
   );

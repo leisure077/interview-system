@@ -90,4 +90,40 @@ public interface RedisConstant {
      * 本地缓存失效广播频道：任一实例删缓存后，其它实例据此清掉自己的 L1
      */
     String CACHE_L1_EVICT_TOPIC = "cache:l1:evict";
+
+    /**
+     * Agent 会话停止标记前缀（TTL 60s，Loop 每步检查）
+     */
+    String AI_STOP_REDIS_KEY_PREFIX = "ai:stop";
+
+    /**
+     * 获取会话停止标记 key
+     */
+    static String getAiStopKey(String sessionId) {
+        return String.format("%s:%s", AI_STOP_REDIS_KEY_PREFIX, sessionId);
+    }
+
+    /**
+     * Agent 日配额前缀，按用户 + 日期切分
+     */
+    String AI_QUOTA_REDIS_KEY_PREFIX = "ai:quota";
+
+    /**
+     * 获取用户某日的配额 key（fields：tokens / turns）
+     */
+    static String getAiQuotaKey(long userId, String date) {
+        return String.format("%s:%s:%s", AI_QUOTA_REDIS_KEY_PREFIX, userId, date);
+    }
+
+    /**
+     * RAG 检索结果缓存前缀
+     */
+    String AI_RAG_CACHE_REDIS_KEY_PREFIX = "ai:rag";
+
+    /**
+     * 获取 RAG 检索缓存 key
+     */
+    static String getAiRagCacheKey(String indexName, String queryHash) {
+        return String.format("%s:%s:%s", AI_RAG_CACHE_REDIS_KEY_PREFIX, indexName, queryHash);
+    }
 }

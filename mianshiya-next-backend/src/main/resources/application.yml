@@ -3,6 +3,11 @@
 spring:
   application:
     name: mianshiya-next-backend
+  # ES / RabbitMQ 已通过 docker-compose 部署，自动装配恢复；若本机没起依赖可临时把下面两行加回来
+  autoconfigure:
+    exclude:
+      # Sentinel 核心在 Windows 沙箱下创建 .lck 日志锁文件 AccessDenied
+      - com.alibaba.cloud.sentinel.custom.SentinelAutoConfiguration
   # 默认 dev 环境
   profiles:
     active: dev
@@ -16,6 +21,7 @@ spring:
   # Sentinel 流量治理
   cloud:
     sentinel:
+      enabled: false  # Windows 沙箱下 .lck 文件 AccessDenied，开发阶段先关闭
       # 启动即向 Dashboard 注册，不必等第一个请求进来
       eager: true
       transport:
@@ -123,9 +129,10 @@ spring:
         # 手动 ACK：业务处理成功才确认，失败进死信队列，由水位线任务兜底
         acknowledge-mode: manual
         prefetch: 10
-  # Elasticsearch 配置
+  # Elasticsearch 配置（客户端由 ElasticsearchClientConfig 手动装配，读取 rest.uris）
   elasticsearch:
-    uris: ${ES_URIS:http://localhost:9200}
+    rest:
+      uris: ${ES_URIS:http://localhost:9200}
     username: root
     password: 123456
   # 文件上传
@@ -194,6 +201,137 @@ mianshiya:
       timeout-seconds: ${AI_TIMEOUT_SECONDS:30}
       max-attempts: ${AI_MAX_ATTEMPTS:2}
       retry-backoff-seconds: ${AI_RETRY_BACKOFF_SECONDS:5}
+    # Agent / Harness 运行时
+    agent:
+      # 会话存储：mysql 落库（默认）；memory 仅本地调试、重启即丢
+      store: ${AI_AGENT_STORE:mysql}
+      max-steps: ${AI_AGENT_MAX_STEPS:6}
+      max-tool-calls: ${AI_AGENT_MAX_TOOL_CALLS:4}
+      max-context-tokens: ${AI_AGENT_MAX_CONTEXT_TOKENS:6000}
+      max-history-turns: ${AI_AGENT_MAX_HISTORY_TURNS:6}
+      # 长会话压缩：未摘要的用户轮数 > 12 时，把窗口外历史压成摘要固定放 System 位（0 关闭）；失败退回纯滑窗
+      summarize-after-turns: ${AI_AGENT_SUMMARIZE_AFTER_TURNS:12}
+      summary-keep-turns: ${AI_AGENT_SUMMARY_KEEP_TURNS:6}
+      summary-max-chars: ${AI_AGENT_SUMMARY_MAX_CHARS:600}
+    # RAG 检索：复用 ES 7.17，BM25 + dense_vector 混合
+    rag:
+      index-name: ${AI_RAG_INDEX:question_chunk_v1}
+      dims: ${AI_RAG_DIMS:768}
+      top-k: ${AI_RAG_TOP_K:5}
+      rrf-k: ${AI_RAG_RRF_K:60}
+      cache-ttl-seconds: ${AI_RAG_CACHE_TTL:300}
+      # 启动时全量重建索引：首次部署/换 embedding 模型临时置 true，平时 false
+      full-build-on-start: ${AI_RAG_FULL_BUILD_ON_START:false}
+    # 用户日配额（防刷、控成本）
+    quota:
+      daily-tokens: ${AI_QUOTA_DAILY_TOKENS:200000}
+      daily-turns: ${AI_QUOTA_DAILY_TURNS:200}
+    # 向量化：mock 为本地确定性哈希，仅跑通链路；bailian 走百炼 text-embedding（OpenAI 兼容协议）。
+    # 切换 provider / 维度后向量空间不可比，必须 AI_RAG_FULL_BUILD_ON_START=true 全量重建索引
+    embedding:
+      provider: ${AI_EMBEDDING_PROVIDER:mock}
+      # key 只从环境变量注入，不落仓库
+      api-key: ${AI_EMBEDDING_API_KEY:}
+      base-url: ${AI_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings}
+      model: ${AI_EMBEDDING_MODEL:text-embedding-v3}
+      dims: ${AI_EMBEDDING_DIMS:1024}
+    # 精排：RRF 融合后对候选做交叉编码重排。关闭时链路保持纯 RRF（评测基线）；开启后多一次 rerank 调用（百毫秒级）。
+    # 失败自动退回 RRF 排序，不阻断对话。provider=none 时该模块不装配，无需给 key。
+    rerank:
+      enabled: ${AI_RERANK_ENABLED:false}
+      provider: ${AI_RERANK_PROVIDER:none}
+      api-key: ${AI_RERANK_API_KEY:}
+      base-url: ${AI_RERANK_BASE_URL:https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank}
+      model: ${AI_RERANK_MODEL:gte-rerank-v2}
+      candidate-size: ${AI_RERANK_CANDIDATES:10}
+      timeout-seconds: ${AI_RERANK_TIMEOUT:5}
+# 题目 / 题库相关配置
+question:
+  bank:
+    guard:
+      # 防滥用阈值：全部走配置，调数值只改这里（可被 Nacos 覆盖）
+      max-per-user: ${QUESTION_BANK_MAX_PER_USER:20}
+      create-per-minute: ${QUESTION_BANK_CREATE_PER_MINUTE:5}
+      title-max-length: ${QUESTION_BANK_TITLE_MAX_LENGTH:60}
+      description-max-length: ${QUESTION_BANK_DESCRIPTION_MAX_LENGTH:1024}
+  # 做题类型 / 岗位映射：唯一事实源，前端通过 GET /api/question/filters 读取，提交时只传 key
+  filter:
+    types:
+      - key: algorithm
+        label: 算法与数据结构
+        tags: ["数据结构","B+树","集合","Map","List","Set","数组","栈","堆","哈希表","红黑树","跳表","图","排序算法","排序与查找","动态规划与递归","算法","基础概念","数据类型","数组与字符串","链表","哈希","树","栈队列与堆","复杂度与工程应用","滑动窗口","双指针","单调栈","Trie","线段树","二分"]
+      - key: java
+        label: Java 语言核心
+        tags: ["Java","面向对象","多线程","线程池","并发","并发安全","锁","线程","线程安全","并发控制","原子性","类加载","反射","OOM","GC","Java新特性","java 并发","Thread","死锁"]
+      - key: jvm
+        label: JVM 与性能
+        tags: ["JVM","垃圾回收","内存管理","运行时内存","内存泄漏"]
+      - key: framework
+        label: 框架与中间件
+        tags: ["Spring","Java框架","SpringBoot","SpringCloud","MyBatis","POM","Redis","Redis 应用","消息队列","消息队列场景","分布式锁","Kafka","kafka","RocketMQ","RabbitMQ","缓存","缓存淘汰和过期删除"]
+      - key: database
+        label: 数据库
+        tags: ["MySQL","索引","事务","SQL基础","数据库","InnoDB","MVCC","存储引擎","聚簇索引","联合索引","最左匹配","索引优化","隔离级别","幻读","脏读","Read View","redo log","undo log","binlog","事务隔离","分布式事务","性能调优","执行计划","EXPLAIN","SQL 优化","主键设计","索引提示","SHOW INDEX"]
+      - key: network
+        label: 计算机网络
+        tags: ["TCP","HTTP","TCP/IP","UDP","HTTPS","应用层","传输层","计算机网络","网络","DNS","三次握手","四次挥手","拥塞控制","HTTP状态码","网络 i/o","网络攻击","网络场景","IO模型","密码学和计网","网络分层","HTTPS 与安全","网络层","链路层","证书链","CA"]
+      - key: testing
+        label: 软件测试
+        tags: ["测试基础","接口测试","App测试","web测试","小程序测试","H5测试","性能测试基础理论","性能测试调优","性能测试瓶颈分析","性能测试监控","性能测试","性能指标","Jmeter工具使用","Web自动化(中等)","Web自动化（中等）","接口自动化(高优)","接口自动化（高优）","App自动化（低优）","App自动化(低)","App自动化（低）","响应时间","TPS","用例设计","兼容性测试","安全测试","测试工具","断言","Pytest","TestNG","Selenium","Appium","Postman","Allure","Jenkins","adb","元素定位","XPath","RestAssured","数据驱动","排障"]
+      - key: language
+        label: 编程语言基础
+        tags: ["C++基础","C++内存管理","C++","C++ STL","C++ 类相关","C++面向对象","C++ 语言特性","C++新特性","C++智能指针","虚函数","多态","指针","引用","malloc","free","内存分配","C++问题排查","C++编译","预处理","编译器优化","Go基础","Go","Go代码","Goroutine","Channel","Sync","GMP","Slice","Interface","Context","mutex","select","协程"]
+      - key: scene
+        label: 场景与设计
+        tags: ["场景","日志","设计模式","Git","Linux 命令","进程管理","架构","架构设计","技术选型","幂等性","数据一致性","安全","认证","密码学","综合","面试体系","技术栈","题库规划"]
+      - key: frontend
+        label: 前端开发
+        tags: ["JavaScript","HTML","CSS","React","Vue","前端","框架","组件化","前端存储","移动端","语义化","盒模型","BFC","布局","命名规范","原型链","虚拟 DOM","工程化","浏览器","Web"]
+      - key: cloud
+        label: 云原生与运维
+        tags: ["Docker","K8s","容器","容器编排","容器技术","DevOps","流水线","发布","监控","微服务","注册中心","网关","分布式","云计算","负载均衡","高可用","集群","容器与隔离","分布式理论","分布式组件","分布式ID","分布式系统","远程调用","消息积压","分布式一致性算法","Raft"]
+      - key: ai
+        label: AI 与数据
+        tags: ["AI","机器学习","深度学习","模型训练","数据分析","ETL","统计"]
+      - key: blockchain
+        label: 区块链
+        tags: ["区块链","共识"]
+      - key: os
+        label: 操作系统
+        tags: ["操作系统","进程与线程","中断","系统调用","文件系统与 I/O","虚拟内存","页表","死锁","信号量","IO多路复用","epoll","线程模型","性能","性能优化","稳定性","内存","调度","CPU 调度","中断与系统调用","并发原语"]
+      - key: other
+        label: 其他（未归类）
+        deprecated: true
+        tags: ["问题记录","语言","编程语言","类型系统","项目管理","敏捷","Scrum","风险","Redis 内存管理","过期策略","内存屏障","缓存一致性","volatile","自旋锁","信号","MESI","futex","锁竞争","用户态内核态","异步通知","signal-safe","SIGKILL","消费模型","顺序消息","分区","分区消费","并行度","Push与Pull","分区有序","设计原理","线程状态"]
+    jobs:
+      - key: java
+        label: Java 后端
+        tags: ["Java","并发","并发安全","Spring","Java框架","SpringBoot","SpringCloud","MyBatis","JVM","垃圾回收","内存管理","运行时内存","多线程","线程池","集合","锁","面向对象","MySQL","索引","事务","Redis","消息队列","消息队列场景","分布式锁","Kafka","kafka","RocketMQ","RabbitMQ","微服务","缓存","线程","线程安全","类加载","反射","OOM","GC","java 并发","Thread","死锁","并发控制","原子性","Java新特性"]
+      - key: go
+        label: Go 开发
+        tags: ["Go基础","Go","Go代码","Goroutine","Channel","Sync","GMP","Slice","Interface","Context","mutex","select","协程","并发","并发安全"]
+      - key: cpp
+        label: C++ 开发
+        tags: ["C++基础","C++内存管理","C++","C++ STL","C++ 类相关","C++面向对象","C++ 语言特性","C++新特性","C++智能指针","虚函数","多态","指针","引用","malloc","free","内存分配","C++问题排查","C++编译","预处理","编译器优化","数据结构","设计模式"]
+      - key: test
+        label: 测试工程师
+        tags: ["测试基础","接口测试","App测试","web测试","小程序测试","H5测试","性能测试基础理论","性能测试调优","性能测试瓶颈分析","性能测试监控","性能测试","性能指标","Jmeter工具使用","Web自动化(中等)","Web自动化（中等）","接口自动化(高优)","接口自动化（高优）","App自动化（低优）","App自动化(低)","App自动化（低）","响应时间","TPS","用例设计","兼容性测试","安全测试","测试工具","断言","Pytest","TestNG","Selenium","Appium","Postman","Allure","Jenkins","adb","元素定位","XPath","RestAssured","数据驱动","排障"]
+      - key: algorithm
+        label: 算法工程师
+        tags: ["数据结构","B+树","集合","Map","List","Set","数组","栈","堆","哈希表","红黑树","跳表","图","排序算法","排序与查找","动态规划与递归","算法","数组与字符串","链表","哈希","树","栈队列与堆","复杂度与工程应用","滑动窗口","双指针","单调栈","Trie","线段树","二分"]
+      - key: frontend
+        label: 前端开发
+        tags: ["JavaScript","HTML","CSS","React","Vue","前端","框架","组件化","前端存储","移动端","语义化","盒模型","BFC","布局","命名规范","原型链","虚拟 DOM","工程化","浏览器","Web","HTTP","网络","应用层","传输层","Web自动化(中等)","Web自动化（中等）","H5测试"]
+      - key: ops
+        label: 运维与网络
+        tags: ["Linux 命令","进程管理","TCP","HTTP","计算机网络","网络","操作系统","中断","系统调用","文件系统与 I/O","虚拟内存","页表","信号量","IO多路复用","epoll","线程模型","Docker","K8s","容器","容器编排","容器技术","DevOps","流水线","发布","监控","高可用","集群","负载均衡","网络攻击","网络分层"]
+      - key: ai
+        label: AI 与数据
+        tags: ["AI","机器学习","深度学习","模型训练","数据分析","ETL","统计","区块链","共识"]
+      - key: other
+        label: 其他（未归类）
+        deprecated: true
+        tags: ["问题记录","语言","编程语言","类型系统","项目管理","敏捷","Scrum","风险","Redis 内存管理","过期策略","内存屏障","缓存一致性","volatile","自旋锁","信号","MESI","futex","锁竞争","用户态内核态","异步通知","signal-safe","SIGKILL","消费模型","顺序消息","分区","分区消费","并行度","Push与Pull","分区有序","设计原理","线程状态"]
 # 多级缓存（Caffeine 本地缓存 + Redis）
 cache:
   multi-level:
@@ -219,6 +357,12 @@ nacos:
     group: DEFAULT_GROUP # 控制台填写的 group
     type: yaml  # 选择的文件格式
     auto-refresh: true # 开启自动刷新
+# MCP 端点（外部 Agent 接入题库工具：list/get/create_question_bank）
+mcp:
+  # 外部客户端 API Key 白名单，逗号分隔；命中后以 api-key-default-user-id 身份执行工具
+  api-keys: ${MCP_API_KEYS:local-dev-mcp-key}
+  # 默认占位用户 id，生产必须替换为实际账号
+  api-key-default-user-id: ${MCP_API_KEY_DEFAULT_USER_ID:1}
 # Sa-Token 配置
 sa-token:
   # token 名称（同时也是 cookie 名称）
@@ -228,7 +372,9 @@ sa-token:
   # token 最低活跃频率（单位：秒），如果 token 超过此时间没有访问系统就会被冻结，默认-1 代表不限制，永不冻结
   active-timeout: -1
   # 是否允许同一账号多地同时登录 （为 true 时允许一起登录, 为 false 时新登录挤掉旧登录）
-  is-concurrent: false
+  # 调试/多设备场景必须为 true：否则另一次登录（含脚本、另一个浏览器）会把当前登录踢下线，
+  # 页面会表现为「突然未登录」、建库等操作报 40100。
+  is-concurrent: true
   # 在多人登录同一账号时，是否共用一个 token （为 true 时所有登录共用一个 token, 为 false 时每次登录新建一个 token）
   is-share: true
   # token 风格（默认可取值：uuid、simple-uuid、random-32、random-64、random-128、tik）

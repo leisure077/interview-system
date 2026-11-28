@@ -12,7 +12,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.ProxySelector;
 import java.net.URI;
@@ -21,6 +24,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Consumer;
 
 /**
  * Gemini provider：走 Google 的 OpenAI 兼容端点（chat/completions），和评测脚本
@@ -36,8 +45,11 @@ import java.time.Duration;
  *       由 controller 的 Tracer 计入异常熔断、降级到题库自带题解。</li>
  *   <li>token 记的是响应 usage 里的真实值，不再像 mock 那样按字符估算。</li>
  * </ul>
- * 流式沿用 {@link AiProvider#stream} 的默认实现：整段取回后由 AiStreamChunker 本地切块，
- * 上游真增量（streamGenerateContent）留给下一迭代。
+ * 所有请求都走 {@code stream=true}：正文增量直接回传前端，工具调用的参数按 delta 累积后
+ * 再交给 Harness 执行。这样用户看到的是模型真实吐字节奏，而不是后端本地切块的假流式。
+ * <p>
+ * {@link #chat} 支持多轮上下文与工具调用：把消息历史和 tools 声明一起发给上游，
+ * 解析返回里的 {@code tool_calls}，交给 Harness 去执行并把结果喂回。
  */
 @Slf4j
 @Component
@@ -79,7 +91,34 @@ public class GeminiAiProvider implements AiProvider {
 
     @Override
     public AiReply complete(AiPrompt prompt) {
-        String body = buildRequestBody(prompt);
+        return stream(prompt, chunk -> {
+        });
+    }
+
+    @Override
+    public AiReply stream(AiPrompt prompt, Consumer<String> onChunk) {
+        return streamWithRetry(buildRequestBody(prompt, true), onChunk);
+    }
+
+    @Override
+    public AiReply chat(List<ChatMessage> messages, List<ToolDef> tools, ChatOptions options) {
+        return chatStream(messages, tools, options, chunk -> {
+        });
+    }
+
+    @Override
+    public AiReply chatStream(List<ChatMessage> messages, List<ToolDef> tools, ChatOptions options,
+                              Consumer<String> onChunk) {
+        return streamWithRetry(buildChatRequestBody(messages, tools, options, true), onChunk);
+    }
+
+    /**
+     * 流式 HTTP 调用 + 退避重试。
+     * <p>
+     * 已经开始向前端吐字后不再重试：重试会把同一段正文再发一遍，用户看到重复内容。
+     * 只在「首个增量前」失败时才退避重来。
+     */
+    private AiReply streamWithRetry(String body, Consumer<String> onChunk) {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(config.getBaseUrl()))
                 .timeout(Duration.ofSeconds(config.getTimeoutSeconds()))
@@ -87,48 +126,241 @@ public class GeminiAiProvider implements AiProvider {
                 .header("Authorization", "Bearer " + config.getApiKey())
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
-        BusinessException lastError = null;
         IOException lastIoError = null;
         for (int attempt = 1; attempt <= config.getMaxAttempts(); attempt++) {
+            boolean[] emitted = {false};
             try {
-                HttpResponse<String> response = httpClient.send(request,
-                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                HttpResponse<InputStream> response = httpClient.send(request,
+                        HttpResponse.BodyHandlers.ofInputStream());
                 if (response.statusCode() == 200) {
-                    return parseResponse(response.body());
+                    try (InputStream input = response.body()) {
+                        return readStream(input, delta -> {
+                            emitted[0] = true;
+                            onChunk.accept(delta);
+                        });
+                    }
+                }
+                String errorBody;
+                try (InputStream input = response.body()) {
+                    errorBody = new String(input.readAllBytes(), StandardCharsets.UTF_8);
                 }
                 if (!isRetryable(response.statusCode()) || attempt == config.getMaxAttempts()) {
-                    // 错误体截断后再记：里面不会有 key，但没有理由把上游原文整段抄进日志
                     throw new BusinessException(ErrorCode.SYSTEM_ERROR, "模型调用失败 HTTP "
-                            + response.statusCode() + " " + StrUtil.maxLength(response.body(), 200));
+                            + response.statusCode() + " " + StrUtil.maxLength(errorBody, 200));
                 }
-                log.warn("模型调用返回 {}（容量信号），第 {} 次尝试，{}s 后重试",
+                log.warn("模型流式调用返回 {}（容量信号），第 {} 次尝试，{}s 后重试",
                         response.statusCode(), attempt, config.getRetryBackoffSeconds() * attempt);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new BusinessException(ErrorCode.SYSTEM_ERROR, "模型调用被中断");
             } catch (IOException e) {
+                if (emitted[0]) {
+                    throw new BusinessException(ErrorCode.SYSTEM_ERROR,
+                            "模型流式输出中断，已收到部分正文：" + e.getMessage());
+                }
                 if (attempt == config.getMaxAttempts()) {
                     throw new BusinessException(ErrorCode.SYSTEM_ERROR, "模型调用网络异常：" + e.getMessage());
                 }
                 lastIoError = e;
-                log.warn("模型调用 IO 异常（{}），第 {} 次尝试，{}s 后重试",
+                log.warn("模型流式调用 IO 异常（{}），第 {} 次尝试，{}s 后重试",
                         e.getMessage(), attempt, config.getRetryBackoffSeconds() * attempt);
             }
             sleepBackoff(attempt);
         }
-        // 循环里要么 return 要么 throw，走到这里说明重试预算被 IO 异常耗尽
         throw new BusinessException(ErrorCode.SYSTEM_ERROR,
                 "模型调用重试耗尽" + (lastIoError == null ? "" : "：" + lastIoError.getMessage()));
     }
 
+    /**
+     * 解析 OpenAI 兼容的 SSE 数据流：正文增量逐个回调，工具调用参数按 index 累积。
+     * 流结束时返回聚合后的完整结果，供落库、记账和 Harness 继续执行工具。
+     */
+    static AiReply readStream(InputStream input, Consumer<String> onChunk) throws IOException {
+        StringBuilder content = new StringBuilder();
+        Map<Integer, ToolCallBuilder> toolBuilders = new TreeMap<>();
+        int[] usage = {0, 0};
+        String finishReason = "unknown";
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isEmpty() || line.startsWith(":")) {
+                    continue;
+                }
+                if (!line.startsWith("data:")) {
+                    continue;
+                }
+                String data = line.substring(5).trim();
+                if (data.isEmpty()) {
+                    continue;
+                }
+                if ("[DONE]".equals(data)) {
+                    break;
+                }
+                JsonNode root;
+                try {
+                    root = MAPPER.readTree(data);
+                } catch (JsonProcessingException e) {
+                    log.warn("忽略无法解析的流式分片：{}", StrUtil.maxLength(data, 120));
+                    continue;
+                }
+                JsonNode usageNode = root.path("usage");
+                if (usageNode.isObject()) {
+                    usage[0] = usageNode.path("prompt_tokens").asInt(usage[0]);
+                    usage[1] = usageNode.path("completion_tokens").asInt(usage[1]);
+                }
+                JsonNode choice = root.path("choices").path(0);
+                if (choice.isMissingNode() || choice.isNull()) {
+                    continue;
+                }
+                finishReason = choice.path("finish_reason").asText(finishReason);
+                JsonNode delta = choice.path("delta");
+                String piece = delta.path("content").asText("");
+                if (!piece.isEmpty()) {
+                    content.append(piece);
+                    onChunk.accept(piece);
+                }
+                JsonNode toolCalls = delta.path("tool_calls");
+                if (toolCalls.isArray()) {
+                    accumulateToolCalls(toolCalls, toolBuilders);
+                }
+            }
+        }
+        List<ToolCall> toolCalls = buildToolCalls(toolBuilders);
+        if (StrUtil.isBlank(content.toString()) && toolCalls.isEmpty()) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR,
+                    "模型既没有产出正文也没有请求工具，finish_reason=" + finishReason);
+        }
+        return new AiReply(content.toString(), usage[0], usage[1],
+                toolCalls.isEmpty() ? null : toolCalls);
+    }
+
+    private static void accumulateToolCalls(JsonNode toolCalls, Map<Integer, ToolCallBuilder> builders) {
+        for (JsonNode call : toolCalls) {
+            int index = call.has("index") ? call.path("index").asInt() : builders.size();
+            ToolCallBuilder builder = builders.computeIfAbsent(index, key -> new ToolCallBuilder());
+            String id = call.path("id").asText("");
+            if (StrUtil.isNotBlank(id)) {
+                builder.id = id;
+            }
+            JsonNode function = call.path("function");
+            String name = function.path("name").asText("");
+            if (StrUtil.isNotBlank(name)) {
+                builder.name = name;
+            }
+            builder.arguments.append(function.path("arguments").asText(""));
+        }
+    }
+
+    private static List<ToolCall> buildToolCalls(Map<Integer, ToolCallBuilder> builders) {
+        if (builders.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ToolCall> result = new ArrayList<>();
+        for (ToolCallBuilder builder : builders.values()) {
+            if (StrUtil.isNotBlank(builder.name)) {
+                result.add(new ToolCall(builder.id, builder.name, builder.arguments.toString()));
+            }
+        }
+        return result;
+    }
+
+    private static final class ToolCallBuilder {
+        private String id = "";
+        private String name = "";
+        private final StringBuilder arguments = new StringBuilder();
+    }
+
     String buildRequestBody(AiPrompt prompt) {
+        return buildRequestBody(prompt, false);
+    }
+
+    String buildRequestBody(AiPrompt prompt, boolean stream) {
         ObjectNode body = MAPPER.createObjectNode();
         body.put("model", config.getModel());
         body.put("max_tokens", config.getMaxTokens());
+        if (stream) {
+            body.put("stream", true);
+            body.putObject("stream_options").put("include_usage", true);
+        }
         ArrayNode messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", prompt.getSystem());
         messages.addObject().put("role", "user").put("content", prompt.getUser());
         return body.toString();
+    }
+
+    /**
+     * 多轮 + 工具调用的请求体。tools 为空时不带 tools 字段（部分模型在空数组下行为不一致）。
+     */
+    String buildChatRequestBody(List<ChatMessage> messages, List<ToolDef> tools, ChatOptions options) {
+        return buildChatRequestBody(messages, tools, options, false);
+    }
+
+    String buildChatRequestBody(List<ChatMessage> messages, List<ToolDef> tools, ChatOptions options,
+                                boolean stream) {
+        ObjectNode body = MAPPER.createObjectNode();
+        body.put("model", config.getModel());
+        body.put("max_tokens", options != null && options.getMaxTokens() != null
+                ? options.getMaxTokens() : config.getMaxTokens());
+        if (stream) {
+            body.put("stream", true);
+            body.putObject("stream_options").put("include_usage", true);
+        }
+        if (options != null && options.getTemperature() != null) {
+            body.put("temperature", options.getTemperature());
+        }
+        ArrayNode msgArr = body.putArray("messages");
+        for (ChatMessage msg : messages) {
+            msgArr.add(toMessageNode(msg));
+        }
+        if (tools != null && !tools.isEmpty()) {
+            ArrayNode toolsArr = body.putArray("tools");
+            for (ToolDef def : tools) {
+                ObjectNode tool = toolsArr.addObject();
+                tool.put("type", "function");
+                ObjectNode fn = tool.putObject("function");
+                fn.put("name", def.getName());
+                fn.put("description", def.getDescription());
+                // parameters 必须是 JSON 对象：把 schema 字符串解析后嵌入
+                fn.set("parameters", parseSchema(def.getInputSchema()));
+            }
+        }
+        return body.toString();
+    }
+
+    private ObjectNode toMessageNode(ChatMessage msg) {
+        ObjectNode node = MAPPER.createObjectNode();
+        node.put("role", msg.getRole().value());
+        if (msg.getContent() != null) {
+            node.put("content", msg.getContent());
+        }
+        if (msg.getRole() == ChatRole.ASSISTANT && msg.getToolCalls() != null && !msg.getToolCalls().isEmpty()) {
+            ArrayNode tcArr = node.putArray("tool_calls");
+            for (ToolCall tc : msg.getToolCalls()) {
+                ObjectNode tcNode = tcArr.addObject();
+                tcNode.put("id", tc.getId());
+                tcNode.put("type", "function");
+                ObjectNode fn = tcNode.putObject("function");
+                fn.put("name", tc.getName());
+                fn.put("arguments", tc.getArguments());
+            }
+        }
+        if (msg.getRole() == ChatRole.TOOL) {
+            node.put("tool_call_id", StrUtil.nullToEmpty(msg.getToolCallId()));
+            node.put("name", StrUtil.nullToEmpty(msg.getName()));
+        }
+        return node;
+    }
+
+    private JsonNode parseSchema(String schema) {
+        if (StrUtil.isBlank(schema)) {
+            return MAPPER.createObjectNode();
+        }
+        try {
+            return MAPPER.readTree(schema);
+        } catch (JsonProcessingException e) {
+            log.warn("工具 inputSchema 不是合法 JSON，回退为空对象：{}", StrUtil.maxLength(schema, 100));
+            return MAPPER.createObjectNode();
+        }
     }
 
     /**
@@ -140,15 +372,9 @@ public class GeminiAiProvider implements AiProvider {
     }
 
     static AiReply parseResponse(String json) {
-        JsonNode root;
-        try {
-            root = MAPPER.readTree(json);
-        } catch (JsonProcessingException e) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "模型响应不是合法 JSON");
-        }
+        JsonNode root = readRoot(json);
         JsonNode content = root.path("choices").path(0).path("message").path("content");
         if (content.isMissingNode() || content.isNull() || StrUtil.isBlank(content.asText())) {
-            // 安全过滤/空返回都会落到这里：给上层一个能熔断的异常，而不是落一条空讲解
             String finishReason = root.path("choices").path(0).path("finish_reason").asText("unknown");
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "模型没有产出正文，finish_reason=" + finishReason);
         }
@@ -156,6 +382,52 @@ public class GeminiAiProvider implements AiProvider {
         return new AiReply(content.asText(),
                 usage.path("prompt_tokens").asInt(0),
                 usage.path("completion_tokens").asInt(0));
+    }
+
+    /**
+     * chat 响应解析：允许 content 为空（模型只请求了工具调用），此时返回带 toolCalls 的 AiReply；
+     * content 与 toolCalls 都为空才视为异常。
+     */
+    static AiReply parseChatResponse(String json) {
+        JsonNode root = readRoot(json);
+        JsonNode message = root.path("choices").path(0).path("message");
+        String content = message.path("content").asText("");
+        List<ToolCall> toolCalls = parseToolCalls(message.path("tool_calls"));
+        if (StrUtil.isBlank(content) && toolCalls.isEmpty()) {
+            String finishReason = root.path("choices").path(0).path("finish_reason").asText("unknown");
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR,
+                    "模型既没有产出正文也没有请求工具，finish_reason=" + finishReason);
+        }
+        JsonNode usage = root.path("usage");
+        return new AiReply(content,
+                usage.path("prompt_tokens").asInt(0),
+                usage.path("completion_tokens").asInt(0),
+                toolCalls.isEmpty() ? null : toolCalls);
+    }
+
+    private static List<ToolCall> parseToolCalls(JsonNode toolCallsNode) {
+        if (toolCallsNode.isMissingNode() || !toolCallsNode.isArray() || toolCallsNode.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ToolCall> result = new ArrayList<>();
+        for (JsonNode tc : toolCallsNode) {
+            String id = tc.path("id").asText("");
+            JsonNode fn = tc.path("function");
+            String name = fn.path("name").asText("");
+            String arguments = fn.path("arguments").asText("");
+            if (StrUtil.isNotBlank(name)) {
+                result.add(new ToolCall(id, name, arguments));
+            }
+        }
+        return result;
+    }
+
+    private static JsonNode readRoot(String json) {
+        try {
+            return MAPPER.readTree(json);
+        } catch (JsonProcessingException e) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "模型响应不是合法 JSON");
+        }
     }
 
     private void sleepBackoff(int attempt) {

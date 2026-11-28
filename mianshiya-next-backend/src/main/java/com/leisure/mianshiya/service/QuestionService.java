@@ -90,4 +90,11 @@ public interface QuestionService extends IService<Question> {
      * @param questionId
      */
     void invalidateQuestionCache(Long questionId);
+
+    /**
+     * 获取全部题目标签（去重、按出现频率降序），供标签筛选下拉使用
+     *
+     * @return 标签列表
+     */
+    List<String> listAllTags();
 }

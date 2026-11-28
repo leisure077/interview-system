@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库重写：id=5 ->「算法与数据结构」
 --
 -- 内容来源：全部为本次原创撰写，考点范围参考 2024-2026 年面经高频分布，未搬运任何博客/公众号/电子书原文
@@ -22,7 +22,7 @@ WHERE `id` IN (5,18,30,31,32)
 
 -- 3) 题库信息
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (5, '算法与数据结构', '算法与数据结构高频面试题：双指针与滑动窗口、前缀和差分、单调栈队列、堆与 TopK、哈希表底层与布隆过滤器、平衡树/B+树/Trie/线段树、图论四大金刚、排序与二分的边界、DP 与回溯剪枝，以及海量数据与复杂度分析方法论。', '/assets/icon-algorithm.png', 1, NOW(), NOW(), 0)
+VALUES (5, '算法与数据结构', '算法与数据结构高频面试题：双指针与滑动窗口、前缀和差分、单调栈队列、堆与 TopK、哈希表底层与布隆过滤器、平衡树/B+树/Trie/线段树、图论四大金刚、排序与二分的边界、DP 与回溯剪枝，以及海量数据与复杂度分析方法论。', '/assets/icon-algorithm.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

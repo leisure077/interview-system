@@ -151,3 +151,23 @@ export async function updateQuestionUsingPost(
     ...(options || {}),
   });
 }
+
+/** getQuestionFilters GET /api/question/filters */
+export async function getQuestionFiltersUsingGet(options?: {
+  [key: string]: any;
+}) {
+  return request<API.BaseResponseQuestionFilterVO_>('/api/question/filters', {
+    method: 'GET',
+    ...(options || {}),
+  });
+}
+
+/** listQuestionTags GET /api/question/tags */
+export async function getQuestionTagsUsingGet(options?: {
+  [key: string]: any;
+}) {
+  return request<API.BaseResponseListString_>('/api/question/tags', {
+    method: 'GET',
+    ...(options || {}),
+  });
+}

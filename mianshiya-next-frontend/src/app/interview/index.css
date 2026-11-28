@@ -1,0 +1,548 @@
+/* 面试频道：墨绿 + 宣纸主题，与首页/答题页同一套视觉语言 */
+
+#interviewPage {
+  --ink: #171b18;
+  --muted: #69716b;
+  --sage: #627568;
+  --sage-dark: #26362d;
+  --line: #dedfd9;
+  padding: 8px 0 48px;
+}
+
+#interviewPage .section-eyebrow {
+  color: var(--sage);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+/* ---------- Hero ---------- */
+
+.interview-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.5fr);
+  gap: clamp(32px, 6vw, 72px);
+  align-items: center;
+  padding: clamp(36px, 5vw, 60px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #fafaf7 0%, #f3f5f1 100%);
+}
+
+.interview-hero-tag {
+  margin: 0 0 18px;
+  padding: 5px 11px;
+  color: var(--sage-dark);
+  font-size: 12px;
+  border-color: #d7dcd7;
+  border-radius: 999px;
+  background: #eef2ee;
+}
+
+#interviewPage .interview-hero-title {
+  margin: 0 0 16px;
+  color: var(--ink);
+  font-size: clamp(32px, 4vw, 48px);
+  font-weight: 560;
+  line-height: 1.18;
+  letter-spacing: -0.04em;
+}
+
+.interview-hero-title span {
+  color: var(--sage);
+}
+
+#interviewPage .interview-hero-desc {
+  max-width: 620px;
+  margin-bottom: 24px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.85;
+}
+
+.interview-hero-stats {
+  display: grid;
+  gap: 12px;
+}
+
+.hero-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.hero-stat-card strong {
+  color: var(--sage-dark);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.hero-stat-card span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* ---------- Tabs ---------- */
+
+.interview-tabs {
+  margin-top: 28px;
+}
+
+.interview-tabs .ant-tabs-nav::before {
+  border-color: var(--line);
+}
+
+.interview-tabs .ant-tabs-tab {
+  font-size: 14px;
+}
+
+/* ---------- 模拟真题 ---------- */
+
+.paper-panel {
+  padding-top: 8px;
+}
+
+.paper-toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.paper-job-select {
+  width: 200px;
+  flex: none;
+}
+
+.paper-search {
+  max-width: 320px;
+}
+
+.paper-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.paper-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.paper-card:hover {
+  color: var(--ink);
+  border-color: #b9c7bd;
+  box-shadow: 0 8px 20px rgba(38, 54, 45, 0.08);
+  transform: translateY(-2px);
+}
+
+.paper-logo {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #f1f4f0;
+  color: var(--sage-dark);
+  font-size: 18px;
+}
+
+.paper-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.paper-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.paper-title {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paper-meta {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.paper-arrow {
+  flex: none;
+  color: #a8b2ab;
+}
+
+/* ---------- AI 模拟面试 ---------- */
+
+.ai-interview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding-top: 8px;
+}
+
+.predict-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.predict-card .ant-card-body {
+  padding: 22px;
+}
+
+.predict-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+#interviewPage .predict-title,
+#interviewPage .practice-title {
+  margin: 4px 0 4px;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+#interviewPage .predict-desc {
+  margin: 0;
+  font-size: 13px;
+}
+
+.predict-tag {
+  flex: none;
+  border-radius: 999px;
+  background: #fdf1e3;
+  border-color: #f3d8b7;
+  color: #8a5a1f;
+}
+
+.predict-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.predict-visual {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 200px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 30%, #e4f5ee 0%, #f3f8f4 60%, #fff 100%);
+  border: 1px dashed #b9dccd;
+  overflow: hidden;
+}
+
+.predict-visual-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.predict-visual-title {
+  color: var(--sage-dark);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.predict-visual-sub {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.predict-bubble {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  padding: 6px 10px;
+  border-radius: 999px 999px 999px 4px;
+  background: #fff;
+  border: 1px solid #c9dfd4;
+  color: #0f6e56;
+  font-size: 11px;
+  box-shadow: 0 4px 10px rgba(38, 54, 45, 0.08);
+}
+
+.predict-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#interviewPage .predict-textarea {
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  resize: none;
+}
+
+.predict-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---------- 专项练习 ---------- */
+
+.practice-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.practice-heading .ant-btn-link {
+  color: var(--sage-dark);
+  font-weight: 600;
+}
+
+.practice-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.interviewer-card {
+  border: 1px solid #bfe3d4;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #dff5ec 0%, #eef8f3 55%, #e4f0fa 100%);
+}
+
+.interviewer-card .ant-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 18px;
+  text-align: center;
+}
+
+.interviewer-portrait {
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #cfe7db;
+  box-shadow: 0 8px 18px rgba(38, 54, 45, 0.1);
+}
+
+.interviewer-name {
+  color: var(--sage-dark);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.interviewer-slogan {
+  margin-bottom: 6px;
+  color: #52645a;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.practice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.practice-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.practice-item:hover {
+  border-color: #b9c7bd;
+  box-shadow: 0 6px 16px rgba(38, 54, 45, 0.08);
+  transform: translateY(-1px);
+}
+
+.practice-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #1f6b52;
+  font-size: 17px;
+}
+
+.practice-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.practice-item-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.practice-badge {
+  margin: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #f1efe8;
+  border-color: #e4e2d8;
+  color: #6d746f;
+  font-size: 10px;
+  line-height: 17px;
+}
+
+.practice-item-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.practice-arrow {
+  flex: none;
+  color: #b3bcb5;
+}
+
+.practice-item-disabled {
+  justify-content: center;
+  color: #a8b2ab;
+  font-size: 12px;
+  cursor: default;
+  border-style: dashed;
+}
+
+.practice-item-disabled:hover {
+  border-color: var(--line);
+  box-shadow: none;
+  transform: none;
+}
+
+/* ---------- 完整模拟面试 ---------- */
+
+.mock-interview-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.mock-interview-card .ant-card-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+}
+
+.mock-interview-icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #e1f5ee;
+  color: #0f6e56;
+  font-size: 19px;
+}
+
+.mock-interview-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#interviewPage .mock-interview-desc {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+@media (max-width: 960px) {
+  .interview-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .interview-hero-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .paper-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .predict-body,
+  .practice-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .paper-toolbar {
+    flex-direction: column;
+  }
+
+  .paper-job-select,
+  .paper-search {
+    width: 100%;
+    max-width: none;
+  }
+
+  .paper-grid,
+  .practice-grid,
+  .interview-hero-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .mock-interview-card .ant-card-body {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

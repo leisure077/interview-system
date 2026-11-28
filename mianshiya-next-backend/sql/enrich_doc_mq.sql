@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=29「消息队列」 <- 文档题目分类入库
 --
 -- 覆盖章节：消息队列场景、RocketMQ、kafka、RabbitMQ
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1301 AND 1338;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (29, '消息队列', '消息队列高频面试题：为什么引入消息队列、Kafka/RocketMQ/RabbitMQ 的架构与选型、消息不丢失与重复消费、顺序消息、堆积处理、事务消息与延迟消息实现。', '/assets/icon-mq.png', 1, NOW(), NOW(), 0)
+VALUES (29, '消息队列', '消息队列高频面试题：为什么引入消息队列、Kafka/RocketMQ/RabbitMQ 的架构与选型、消息不丢失与重复消费、顺序消息、堆积处理、事务消息与延迟消息实现。', '/assets/icon-mq.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

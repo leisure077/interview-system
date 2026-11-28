@@ -1,0 +1,540 @@
+/* 墨师悬浮球 + 侧滑面板样式（主题 token：主色 #26362d / 底 #f5f5f0 / 边 #dedfd9 / 点缀 #5DCAA5·#97C459） */
+
+/* ---------- 悬浮球 ---------- */
+
+.moshi-float {
+  position: fixed;
+  z-index: 1000;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #f7f7f3, #eceee8);
+  border: 1px solid #dedfd9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  box-shadow: 0 4px 14px rgba(38, 54, 45, 0.18);
+  transition: box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.moshi-float:hover {
+  transform: scale(1.06);
+  box-shadow: 0 6px 18px rgba(38, 54, 45, 0.3);
+}
+
+.moshi-float:active {
+  transform: scale(0.97);
+}
+
+/* ---------- 面板骨架 ---------- */
+
+.assistant-context-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #e1f5ee;
+  border: 1px solid #9fe1cb;
+  color: #0f6e56;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.assistant-context-plain {
+  background: #f1efe8;
+  border-color: #dedfd9;
+  color: #6d746f;
+}
+
+.assistant-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 4px 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+/* 细滚动条 */
+.assistant-messages::-webkit-scrollbar {
+  width: 5px;
+}
+
+.assistant-messages::-webkit-scrollbar-thumb {
+  background: #c9cec6;
+  border-radius: 3px;
+}
+
+.assistant-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- 消息气泡 ---------- */
+
+.assistant-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.assistant-msg-user {
+  justify-content: flex-end;
+}
+
+.assistant-bubble {
+  background: #fff;
+  border: 1px solid #dedfd9;
+  border-radius: 14px;
+  border-top-left-radius: 4px;
+  padding: 10px 14px;
+  max-width: 82%;
+  font-size: 13px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(38, 54, 45, 0.06);
+}
+
+.assistant-bubble-user {
+  background: #e1f5ee;
+  border-color: #9fe1cb;
+  border-radius: 14px;
+  border-top-right-radius: 4px;
+  white-space: pre-wrap;
+  color: #173404;
+}
+
+.assistant-typing {
+  color: #6d746f;
+}
+
+.assistant-typing::after {
+  content: "";
+  animation: assistant-dots 1.2s steps(4, end) infinite;
+}
+
+@keyframes assistant-dots {
+  0% {
+    content: "";
+  }
+  25% {
+    content: "·";
+  }
+  50% {
+    content: "··";
+  }
+  75% {
+    content: "···";
+  }
+}
+
+/* ---------- 面板内 Markdown 排版收紧（覆盖 github-markdown-css 的 16px 基准） ---------- */
+
+.assistant-bubble .markdown-body {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #2c2c2a;
+  background: transparent;
+}
+
+.assistant-bubble .markdown-body h1,
+.assistant-bubble .markdown-body h2 {
+  font-size: 14.5px;
+  font-weight: 500;
+  margin: 14px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #eeefe9;
+}
+
+.assistant-bubble .markdown-body h1:first-child,
+.assistant-bubble .markdown-body h2:first-child,
+.assistant-bubble .markdown-body > *:first-child {
+  margin-top: 0;
+}
+
+.assistant-bubble .markdown-body h3,
+.assistant-bubble .markdown-body h4 {
+  font-size: 13.5px;
+  font-weight: 500;
+  margin: 10px 0 4px;
+}
+
+.assistant-bubble .markdown-body p {
+  margin: 6px 0;
+}
+
+.assistant-bubble .markdown-body ul,
+.assistant-bubble .markdown-body ol {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+
+.assistant-bubble .markdown-body li {
+  margin: 3px 0;
+}
+
+.assistant-bubble .markdown-body li::marker {
+  color: #5dcaa5;
+}
+
+.assistant-bubble .markdown-body code {
+  font-size: 12px;
+  background: #f1efe8;
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: #173404;
+}
+
+.assistant-bubble .markdown-body pre {
+  background: #f1efe8;
+  border-radius: 10px;
+  border: 1px solid #dedfd9;
+  margin: 8px 0;
+}
+
+.assistant-bubble .markdown-body pre code {
+  background: transparent;
+  padding: 10px 12px;
+  display: block;
+  line-height: 1.5;
+}
+
+.assistant-bubble .markdown-body blockquote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  color: #0f6e56;
+  background: #e9f5ef;
+  border-left: 3px solid #5dcaa5;
+  border-radius: 0 8px 8px 0;
+}
+
+.assistant-bubble .markdown-body blockquote p {
+  margin: 0;
+}
+
+.assistant-bubble .markdown-body table {
+  font-size: 12px;
+  display: block;
+  overflow-x: auto;
+  margin: 8px 0;
+}
+
+.assistant-bubble .markdown-body table th {
+  background: #f1efe8;
+}
+
+.assistant-bubble .markdown-body hr {
+  margin: 10px 0;
+  border-color: #eeefe9;
+}
+
+/* RAG 工具不可用时的降级提示条（内容由前端 sanitize 生成） */
+.assistant-degraded {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #faeeda;
+  border: 1px solid #fac775;
+  color: #854f0b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ---------- 空状态 ---------- */
+
+.assistant-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 40px 16px 0;
+  gap: 4px;
+}
+
+.assistant-welcome-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: #171b18;
+  margin-top: 8px;
+}
+
+.assistant-welcome-sub {
+  font-size: 12.5px;
+  color: #6d746f;
+  line-height: 1.6;
+}
+
+.assistant-welcome-tips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  width: 100%;
+  max-width: 280px;
+}
+
+.assistant-welcome-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #dedfd9;
+  font-size: 12.5px;
+  color: #444441;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.assistant-welcome-tip:hover {
+  border-color: #5dcaa5;
+  background: #f3faf7;
+}
+
+/* ---------- 结算报告 ---------- */
+
+.assistant-review {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #f3faf5, #eaf3de);
+  border: 1px dashed #97c459;
+  font-size: 12.5px;
+  color: #27500a;
+  line-height: 1.6;
+}
+
+/* ---------- 底部输入区 ---------- */
+
+.assistant-footer {
+  border-top: 1px solid #eeefe9;
+  padding-top: 10px;
+  background: transparent;
+}
+
+.assistant-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: #6d746f;
+  font-size: 12px;
+}
+
+.assistant-meta .ant-btn {
+  color: #6d746f;
+}
+
+/* 快捷指令按钮：紧凑胶囊 */
+.assistant-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+
+.assistant-quick-actions .ant-btn {
+  border-radius: 16px;
+  font-size: 12.5px;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-typing::after {
+    animation: none;
+  }
+}
+
+/* 引用来源卡片（预检索命中） */
+.assistant-rag-sources {
+  margin: 4px 0 8px 40px;
+  padding: 8px 10px;
+  background: rgba(38, 54, 45, 0.05);
+  border: 1px solid rgba(38, 54, 45, 0.15);
+  border-radius: 10px;
+}
+.assistant-rag-sources-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #26362d;
+}
+.assistant-rag-sources ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-rag-sources li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: hidden;
+}
+.assistant-rag-tag {
+  flex: none;
+  font-size: 10px;
+  line-height: 16px;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+.assistant-rag-item-title {
+  color: #444;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.assistant-rag-item-type {
+  flex: none;
+  color: #999;
+  font-size: 11px;
+}
+
+/* ---------- 非真题页：开始做题气泡 ---------- */
+
+.moshi-cta {
+  position: fixed;
+  right: 24px;
+  bottom: 112px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px 7px 7px;
+  border: 1px solid #dedfd9;
+  border-radius: 999px;
+  background: linear-gradient(160deg, #f9f9f5, #eceee8);
+  color: #171b18;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(38, 54, 45, 0.18);
+  animation: moshi-cta-in 0.28s ease both;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.moshi-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(38, 54, 45, 0.26);
+}
+
+.moshi-cta:active {
+  transform: scale(0.98);
+}
+
+.moshi-cta-avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #dfe5df;
+}
+
+.moshi-cta-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.moshi-cta-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.moshi-cta-sub {
+  color: #6d746f;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.moshi-cta-arrow {
+  margin-left: 2px;
+  color: #26362d;
+  font-size: 12px;
+}
+
+@keyframes moshi-cta-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 真题页：引导气泡 ---------- */
+
+.moshi-invite {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid #bfe3d4;
+  border-radius: 12px 12px 4px 12px;
+  background: #fff;
+  color: #0f6e56;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(38, 54, 45, 0.14);
+  animation: moshi-invite-in 0.32s ease both;
+}
+
+.moshi-invite-close {
+  flex: none;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: #8aa093;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.moshi-invite-close:hover {
+  color: #26362d;
+}
+
+@keyframes moshi-invite-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .moshi-cta {
+    right: 12px;
+    bottom: 84px;
+  }
+
+  .moshi-invite {
+    display: none;
+  }
+}

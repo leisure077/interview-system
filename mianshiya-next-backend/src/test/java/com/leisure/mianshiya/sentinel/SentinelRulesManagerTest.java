@@ -36,18 +36,26 @@ class SentinelRulesManagerTest {
 
         List<ParamFlowRule> paramFlowRules = ParamFlowRuleManager.getRules();
         List<DegradeRule> degradeRules = DegradeRuleManager.getRules();
-        assertEquals(2, paramFlowRules.size(), "热点参数限流规则被空规则文件覆盖了");
-        assertEquals(4, degradeRules.size(), "熔断降级规则被 Sentinel isValidRule 丢弃了");
+        assertEquals(3, paramFlowRules.size(), "热点参数限流规则被空规则文件覆盖了");
+        assertEquals(6, degradeRules.size(), "熔断降级规则被 Sentinel isValidRule 丢弃了");
         ParamFlowRule listRule = paramFlowRuleFor(SentinelConstant.listQuestionVOByPage, paramFlowRules);
         ParamFlowRule aiRule = paramFlowRuleFor(SentinelConstant.questionAiExplain, paramFlowRules);
         assertEquals(60, listRule.getCount());
         // AI 讲解按登录用户限流：一次生成占模型额度，配额必须比列表接口紧
         assertEquals(10, aiRule.getCount());
+        // Agent 一次会话会串多轮模型调用，按登录用户限流且比单题讲解略宽
+        ParamFlowRule agentRule = paramFlowRuleFor(SentinelConstant.agentChat, paramFlowRules);
+        assertEquals(20, agentRule.getCount());
         // 慢调用阈值 20 秒：模型十几秒出完算正常，用列表接口的 3 秒会熔断到永远不再放行
         DegradeRule aiSlowRule = degradeRuleFor(SentinelConstant.questionAiExplain,
                 CircuitBreakerStrategy.SLOW_REQUEST_RATIO.getType(), degradeRules);
         assertEquals(20000, aiSlowRule.getCount(), 0.001);
         assertEquals(5, aiSlowRule.getMinRequestAmount());
+        // Agent 链路含工具调用，慢阈值还要再放宽一档
+        DegradeRule agentSlowRule = degradeRuleFor(SentinelConstant.agentChat,
+                CircuitBreakerStrategy.SLOW_REQUEST_RATIO.getType(), degradeRules);
+        assertEquals(30000, agentSlowRule.getCount(), 0.001);
+        assertEquals(5, agentSlowRule.getMinRequestAmount());
         assertTrue(new File(ruleDir, "ParamFlowRule.json").length() > 2);
     }
 

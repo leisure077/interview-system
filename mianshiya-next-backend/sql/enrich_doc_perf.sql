@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=33「性能测试」 <- 文档题目分类入库
 --
 -- 覆盖章节：Jmeter工具使用、性能测试基础理论、性能测试监控、性能测试瓶颈分析、性能测试调优
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1701 AND 1800;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (33, '性能测试', '性能测试高频面试题：性能指标与测试类型、JMeter 使用与脚本、容量规划、监控与瓶颈分析（CPU/内存/IO/GC/线程）、调优思路与全链路压测落地。', '/assets/icon-performance.png', 1, NOW(), NOW(), 0)
+VALUES (33, '性能测试', '性能测试高频面试题：性能指标与测试类型、JMeter 使用与脚本、容量规划、监控与瓶颈分析（CPU/内存/IO/GC/线程）、调优思路与全链路压测落地。', '/assets/icon-performance.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

@@ -1,7 +1,7 @@
 package com.leisure.mianshiya.controller;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.leisure.mianshiya.annotation.AuthCheck;
 import com.leisure.mianshiya.common.BaseResponse;
 import com.leisure.mianshiya.common.DeleteRequest;
 import com.leisure.mianshiya.common.ErrorCode;
@@ -103,7 +103,7 @@ public class QuestionController {
      * @return
      */
     @PostMapping("/update")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> updateQuestion(@RequestBody QuestionUpdateRequest questionUpdateRequest) {
         if (questionUpdateRequest == null || questionUpdateRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);

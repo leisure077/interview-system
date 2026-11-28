@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=28「Linux 命令」 <- 文档题目分类入库
 --
 -- 覆盖章节：Linux 命令
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 951 AND 971;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (28, 'Linux 命令', 'Linux 命令高频面试题：进程与线程查看、CPU/内存/磁盘/网络排查、top/ps/lsof/netstat/ss 各项含义、日志定位与文本处理（grep/awk/sed）、常见故障的一行命令速查。', '/assets/icon-linux.png', 1, NOW(), NOW(), 0)
+VALUES (28, 'Linux 命令', 'Linux 命令高频面试题：进程与线程查看、CPU/内存/磁盘/网络排查、top/ps/lsof/netstat/ss 各项含义、日志定位与文本处理（grep/awk/sed）、常见故障的一行命令速查。', '/assets/icon-linux.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

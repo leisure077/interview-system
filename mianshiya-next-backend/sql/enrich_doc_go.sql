@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=26「Go 语言」 <- 文档题目分类入库
 --
 -- 覆盖章节：Go基础、Slice、Map、Channel、Sync、Context、Interface、反射、GMP、内存管理、垃圾回收、Go代码
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1001 AND 1113;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (26, 'Go 语言', 'Go 语言高频面试题：基础语法与数据类型、Slice 与 Map 底层、Channel 与 Sync 并发原语、Context 取消传递、Interface 与反射、GMP 调度模型、内存管理与垃圾回收。', '/assets/icon-go.png', 1, NOW(), NOW(), 0)
+VALUES (26, 'Go 语言', 'Go 语言高频面试题：基础语法与数据类型、Slice 与 Map 底层、Channel 与 Sync 并发原语、Context 取消传递、Interface 与反射、GMP 调度模型、内存管理与垃圾回收。', '/assets/icon-go.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

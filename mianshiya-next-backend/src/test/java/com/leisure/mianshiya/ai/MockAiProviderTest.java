@@ -72,6 +72,23 @@ class MockAiProviderTest {
         assertEquals(reply.getContent(), chunks.get(0));
     }
 
+    @Test
+    void shouldCallRetrieveKnowledgeWithQueryArgument() {
+        List<ToolDef> tools = new ArrayList<>();
+        tools.add(new ToolDef("retrieve_knowledge", "检索知识",
+                "{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\"}}}"));
+        List<ChatMessage> messages = new ArrayList<>();
+        messages.add(ChatMessage.builder().role(ChatRole.USER).content("Redis 持久化有哪些方式").build());
+
+        AiReply reply = provider.chat(messages, tools, ChatOptions.builder().build());
+
+        assertEquals(1, reply.getToolCalls().size());
+        ToolCall call = reply.getToolCalls().get(0);
+        assertEquals("retrieve_knowledge", call.getName());
+        assertTrue(call.getArguments().contains("\"query\""), "参数名必须匹配工具 schema 的 query");
+        assertFalse(call.getArguments().contains("\"text\""), "传 text 会让检索工具直接失败");
+    }
+
     /**
      * 模拟一个没有流式能力的 provider：只实现 complete
      */

@@ -1,8 +1,148 @@
-.question-table { overflow: hidden; border: 1px solid #dedfd9; border-radius: 16px; background: #fafaf7; }
-.question-table .ant-pro-table-search { margin: 0; padding: 22px; border-bottom: 1px solid #e1e2dd; border-radius: 0; background: #f2f3ef; }
-.question-table .ant-pro-card { border-radius: 0; background: transparent; box-shadow: none; }
-.question-table .ant-pro-table-list-toolbar-container { padding: 12px 22px; }
-.question-table .ant-table { background: transparent; }
-.question-table .ant-table-thead > tr > th { color: #6d746f; font-size: 12px; font-weight: 600; background: #f6f6f2; }
-.question-table .ant-table-tbody > tr > td { padding-block: 17px; border-bottom-color: #e5e6e1; }
-.question-table .ant-pagination { margin: 20px 22px; }
+.question-table {
+  overflow: hidden;
+  border: 1px solid #dedfd9;
+  border-radius: 16px;
+  background: #fafaf7;
+}
+
+/* 自定义检索区：四个检索框 2×2 两排，标签与按钮同一排 */
+.question-filter {
+  padding: 18px 22px;
+  border-bottom: 1px solid #e1e2dd;
+  background: #f2f3ef;
+}
+
+.question-filter-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px 28px;
+}
+
+.question-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.question-field-label {
+  flex: none;
+  width: 56px;
+  text-align: right;
+  color: #5b635d;
+  font-size: 13px;
+}
+
+.question-field > .ant-input-affix-wrapper,
+.question-field > .ant-select,
+.question-field > .ant-input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 标签输入与 重置/查询 同排紧凑排列，不再把按钮推到最右侧 */
+.question-field-actions .ant-btn {
+  flex: none;
+}
+
+/* 多选筛选：选中值与下拉选项都用气泡展示 */
+.question-multi-select .ant-select-selection-item {
+  border: 1px solid #d7e5da;
+  border-radius: 999px;
+  background: #eaf3ec;
+  color: #2c5c3f;
+  font-size: 12px;
+}
+
+.question-multi-select .ant-select-selection-item-remove {
+  color: #51795f;
+}
+
+.question-filter-popup .rc-virtual-list-holder-inner,
+.question-filter-popup .rc-virtual-list-holder > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+}
+
+.question-filter-popup .ant-select-item {
+  border: 1px solid #e3e7e0;
+  border-radius: 999px;
+  background: #f4f6f2;
+  padding: 2px 10px;
+}
+
+.question-filter-popup .ant-select-item-option-active:not(.ant-select-item-option-selected) {
+  background: #e9f0ea;
+}
+
+.question-filter-popup .ant-select-item-option-selected {
+  background: #2c5c3f;
+  color: #fff;
+}
+
+.question-table .ant-pro-table .ant-pro-card {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.question-table .ant-pro-card-body {
+  position: relative;
+  padding: 0;
+}
+
+/* 表格工具栏（密度/全屏/列设置）并入表头行，贴着标题栏右侧，不再单独占一行 */
+.question-table .ant-pro-table-list-toolbar-container {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+  background: transparent;
+}
+
+.question-table .ant-pro-table-list-toolbar {
+  padding: 0;
+  margin: 0;
+}
+
+.question-table .ant-table {
+  background: transparent;
+}
+
+.question-table .ant-table-thead > tr > th {
+  padding-block: 13px;
+  color: #6d746f;
+  font-size: 12px;
+  font-weight: 600;
+  background: #f6f6f2;
+}
+
+.question-table .ant-table-tbody > tr > td {
+  padding-block: 17px;
+  border-bottom-color: #e5e6e1;
+}
+
+.question-table .ant-pagination {
+  margin: 20px 22px;
+}
+
+@media (max-width: 900px) {
+  .question-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .question-filter {
+    padding: 14px 16px;
+  }
+}

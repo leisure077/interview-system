@@ -24,8 +24,10 @@ import com.leisure.mianshiya.model.dto.questionBank.QuestionBankQueryRequest;
 import com.leisure.mianshiya.model.entity.Question;
 import com.leisure.mianshiya.model.entity.User;
 import com.leisure.mianshiya.model.vo.QuestionBankVO;
+import com.leisure.mianshiya.model.vo.QuestionFilterVO;
 import com.leisure.mianshiya.model.vo.QuestionVO;
 import com.leisure.mianshiya.sentinel.SentinelConstant;
+import com.leisure.mianshiya.service.QuestionFilterService;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
 import com.leisure.mianshiya.utils.ClientIpResolver;
@@ -52,6 +54,9 @@ public class QuestionController {
     private QuestionService questionService;
 
     @Resource
+    private QuestionFilterService questionFilterService;
+
+    @Resource
     private UserService userService;
 
     @Resource
@@ -64,6 +69,26 @@ public class QuestionController {
     private ClientIpResolver clientIpResolver;
 
     // region 增删改查
+
+    /**
+     * 获取题目筛选选项（做题类型 / 岗位）
+     *
+     * @return 筛选选项，只含 key / label
+     */
+    @GetMapping("/filters")
+    public BaseResponse<QuestionFilterVO> getQuestionFilters() {
+        return ResultUtils.success(questionFilterService.getFilterOptions());
+    }
+
+    /**
+     * 获取全部题目标签（去重、按频率降序），供「标签」筛选下拉使用
+     *
+     * @return 标签列表
+     */
+    @GetMapping("/tags")
+    public BaseResponse<List<String>> listQuestionTags() {
+        return ResultUtils.success(questionService.listAllTags());
+    }
 
     /**
      * 创建题目

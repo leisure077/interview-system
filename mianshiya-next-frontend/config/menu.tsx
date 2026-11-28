@@ -17,6 +17,14 @@ export const menus = [
     name: "题目",
   },
   {
+    path: "/interview",
+    name: "面试",
+  },
+  {
+    path: "/ai/solve",
+    name: "AI 陪练",
+  },
+  {
     path: "/admin",
     name: "管理",
     icon: <CrownOutlined />,

@@ -1,0 +1,181 @@
+/* 对话历史：解题 AI / 面试 AI 分开管理，界面只保留用户可读信息 */
+
+#historyPage {
+  --ink: #171b18;
+  --muted: #69716b;
+  --sage-dark: #26362d;
+  --line: #dedfd9;
+  padding: 8px 0 48px;
+}
+
+.history-hero {
+  padding: clamp(24px, 4vw, 36px) clamp(22px, 4vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #fafaf7 0%, #f1f5f1 100%);
+}
+
+/* 标题与跳转按钮同一行，按钮放大并靠右醒目展示 */
+.history-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+#historyPage .history-hero-head .history-title {
+  margin: 0;
+}
+
+.history-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.history-hero-actions .ant-btn {
+  font-weight: 600;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.history-hero-actions .ant-btn:hover {
+  transform: translateY(-1px);
+}
+
+.history-eyebrow {
+  margin: 0 0 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border-color: #d7dcd7;
+  background: #eef2ee;
+  color: var(--sage-dark);
+  font-size: 11px;
+}
+
+#historyPage .history-title {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 560;
+  letter-spacing: -0.03em;
+}
+
+#historyPage .history-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.history-card {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.history-card .ant-card-body {
+  padding: 6px 24px 18px;
+}
+
+.history-card .ant-tabs-nav {
+  margin-bottom: 8px;
+}
+
+.history-card .ant-tabs-tab {
+  font-size: 14px;
+}
+
+#historyPage .history-hint {
+  margin: 2px 0 8px;
+  font-size: 12px;
+}
+
+#historyPage .history-item {
+  padding: 14px 4px;
+}
+
+.history-avatar {
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  font-size: 18px;
+}
+
+.history-avatar.is-solve {
+  background: #e1f5ee;
+  color: #0f6e56;
+}
+
+.history-avatar.is-practice,
+.history-avatar.is-interview {
+  background: #e8f0fe;
+  color: #2b5b9a;
+}
+
+.history-avatar.is-bank {
+  background: #eaf3ec;
+  color: #2c5c3f;
+}
+
+#historyPage .history-item-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#historyPage .history-item-title:hover {
+  color: #0f6e56;
+}
+
+.history-item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* 最后一条消息预览：让历史一眼能看出聊过什么 */
+.history-preview {
+  max-width: 560px;
+  overflow: hidden;
+  color: #8a908a;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-type-tag {
+  margin: 0;
+  padding: 0 7px;
+  border-radius: 999px;
+  border-color: #e2e7e1;
+  background: #f4f6f3;
+  color: #5f6962;
+  font-size: 10.5px;
+  line-height: 18px;
+}
+
+.history-time {
+  color: #8f9790;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .history-hero-head {
+    align-items: flex-start;
+  }
+  .history-hero-actions {
+    width: 100%;
+  }
+  .history-hero-actions .ant-btn {
+    flex: 1;
+  }
+}

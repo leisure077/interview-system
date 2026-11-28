@@ -1,4 +1,4 @@
--- =============================================================================
+﻿-- =============================================================================
 -- 题库补充：id=34「大厂后端面试真题」 <- 文档题目分类入库
 --
 -- 覆盖章节：计算机网络、Redis、MySQL、问题记录、操作系统、数据库、Go、C++ 空类的大小？一个只包含int 变量的空class和只包含int变量的空struct的内存各占多大？、static的作用（作用域限制）、分块传输、语言、密码学和计网、c++、网络、Java框架、java 并发、Java、mysql
@@ -15,7 +15,7 @@ DELETE FROM `question` WHERE `id` BETWEEN 1901 AND 2076;
 
 -- 2) 新建题库
 INSERT INTO `question_bank` (`id`, `title`, `description`, `picture`, `userId`, `editTime`, `createTime`, `isDelete`)
-VALUES (34, '大厂后端面试真题', '一线大厂后端真实面经题集：按面试轮次整理的高频追问，覆盖网络、操作系统、MySQL/Redis、Java、Go/C++、分布式与算法手写题，每题保留追问路径与答题要点。', '/assets/icon-backend-interview.png', 1, NOW(), NOW(), 0)
+VALUES (34, '大厂后端面试真题', '一线大厂后端真实面经题集：按面试轮次整理的高频追问，覆盖网络、操作系统、MySQL/Redis、Java、Go/C++、分布式与算法手写题，每题保留追问路径与答题要点。', '/assets/icon-backend-interview.png', 0, NOW(), NOW(), 0)
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `description` = VALUES(`description`),
                         `picture` = VALUES(`picture`), `editTime` = NOW(), `isDelete` = 0;
 

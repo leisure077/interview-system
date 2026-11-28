@@ -98,6 +98,29 @@ npm run dev
 
 默认 http://localhost:3000（端口被占用时 Next.js 会自动切到 3001，以启动日志为准）
 
+> **dev 模式下动态详情页可能整页 500（Jest worker / EPIPE）**：`/bank/[id]`、`/question/[id]` 这类动态段
+> 在 Next 14 的 dev 服务里会被 fork 一个 `getStaticPathsWorker` 子进程去算静态参数，子进程起不来时
+> 整个路由直接 500，日志里只有 `WorkerError`，没有子进程自己的堆栈。实测与 `.next` 缓存、`"use server"`
+> 无关（清缓存、重启、移除指令后仍复现），生产模式不受影响。本机可用：
+>
+> ```bash
+> npm run build && npx next start -p 3000    # 构建产物里动态路由标记为 ƒ，运行时不再 fork 该 worker
+> ```
+>
+> 页面响应从 dev 的 2~4s 降到 0.05~0.6s，演示用这个模式更接近真实部署形态。
+>
+> **为什么三个详情页保留 `force-dynamic`，不改 `revalidate = 60`**：技术上前端 ISR 是安全的 —— 三个页面都没有
+> `next/headers` / `cookies()`，`PracticeControls`、`QuestionCard` 是客户端组件（`"use client"`），用户态走 Redux，
+> 所以 SSR 出来的 HTML 不含任何用户相关内容，不存在「把 A 的页面缓存给 B」的风险。拦下来的是业务语义：
+> 后端为题库详情做了版本号失效 + `cache:l1:evict` 广播，编辑题库 / 增删题目是**秒级**可见（见第 5 节），
+> 而 60s ISR 等于在最前面再压一层**无法主动失效**的缓存 —— 管理员改完标题点进详情页还是旧的，
+> 正好和这个项目要讲的「数据一变就失效」相反。判据是：详情页是面试里演示失效链路的入口，不是能扔上 CDN 的静态内容；
+> 且后端热读已经 ~30ms，前端 ISR 省下的只是一次进程内请求。真要上 ISR，得先把管理端写入接到
+> `revalidatePath` / `revalidateTag`，那是另一件事。
+>
+> 顺带一个不对称点：构建产物里 `/banks` 是 `○ (Static)`（构建期预渲染，题库列表会冻结在构建那一刻），
+> `/questions` 是 `ƒ`。要列表也实时，给它加同样的 `force-dynamic` 即可，本轮没动。
+
 ### 4）把存量题目灌进 ES
 
 搜索接口默认走 ES、ES 不可用时自动降级到数据库，所以 ES 里得有数据：

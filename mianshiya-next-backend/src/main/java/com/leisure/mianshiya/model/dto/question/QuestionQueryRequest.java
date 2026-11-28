@@ -47,6 +47,26 @@ public class QuestionQueryRequest extends PageRequest implements Serializable {
     private List<String> tags;
 
     /**
+     * 做题类型 key（对应 question.filter.types[].key，由后端解析为 tags）
+     */
+    private String typeKey;
+
+    /**
+     * 做题类型 key 列表（多选，组内 OR）
+     */
+    private List<String> typeKeys;
+
+    /**
+     * 岗位 key（对应 question.filter.jobs[].key，由后端解析为 tags）
+     */
+    private String jobKey;
+
+    /**
+     * 岗位 key 列表（多选，组内 OR）
+     */
+    private List<String> jobKeys;
+
+    /**
      * 推荐答案
      */
     private String answer;
