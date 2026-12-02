@@ -20,11 +20,11 @@ jobs:
         working-directory: mianshiya-next-backend
     steps:
       - uses: actions/checkout@v4
-      - name: 装 JDK 11（pom 里 target 是 1.8，本机与镜像统一用 11 编译）
+      - name: 装 JDK 17（pom 是 release=17，与 Dockerfile 构建阶段统一）
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "11"
+          java-version: "17"
           cache: maven
       - name: 编译打包（跳过测试，测试单独跑）
         run: mvn -B -DskipTests package
@@ -66,8 +66,8 @@ jobs:
           tags: mianshiya-backend:ci
           # Dockerfile 里基础镜像默认走国内镜像站，CI 在境外 runner 上直连 Docker Hub 更快也更稳，这里覆盖掉
           build-args: |
-            BUILDER_IMAGE=maven:3.9-eclipse-temurin-11
-            RUNTIME_IMAGE=eclipse-temurin:11-jre-jammy
+            BUILDER_IMAGE=maven:3.9-eclipse-temurin-17
+            RUNTIME_IMAGE=eclipse-temurin:17-jre-jammy
             MAVEN_MIRROR=https://repo.maven.apache.org/maven2
           cache-from: type=gha,scope=backend-image
           cache-to: type=gha,mode=max,scope=backend-image

@@ -6,8 +6,8 @@
 # 换源不用改 Dockerfile：docker build --build-arg MAVEN_MIRROR=https://.../public .
 
 # ---------- 构建阶段 ----------
-ARG BUILDER_IMAGE=docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-11
-ARG RUNTIME_IMAGE=docker.m.daocloud.io/library/eclipse-temurin:11-jre-jammy
+ARG BUILDER_IMAGE=docker.m.daocloud.io/library/maven:3.9-eclipse-temurin-17
+ARG RUNTIME_IMAGE=docker.m.daocloud.io/library/eclipse-temurin:17-jre-jammy
 
 FROM ${BUILDER_IMAGE} AS builder
 

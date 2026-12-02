@@ -89,10 +89,10 @@ function AiHostInner(props: {
     prevQuestionIdRef.current = route.questionId;
   }, [panelOpen, route.questionId, plugin?.scene, dispatch]);
 
-  if (!plugin) return null;
-
   // ---- contextSnapshot（插件 onRouteChange 返回；null 表示当前路由上下文无效）----
+  // 注意：必须放在 if (!plugin) return null 之前——Hooks 不能出现在条件提前返回之后（rules-of-hooks）
   const snapshot = useMemo<ContextSnapshot | null>(() => {
+    if (!plugin) return null;
     let snap: ContextSnapshot | null;
     if (!plugin.onRouteChange) {
       snap = {
@@ -109,6 +109,8 @@ function AiHostInner(props: {
     }
     return snap;
   }, [plugin, route, questionActiveLevel]);
+
+  if (!plugin) return null;
 
   if (!snapshot) {
     // 上下文无效 → 不渲染面板，但悬浮球仍然可以显示（让用户手动切换）
