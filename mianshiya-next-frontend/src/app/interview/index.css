@@ -1,11 +1,11 @@
 /* 面试频道：墨绿 + 宣纸主题，与首页/答题页同一套视觉语言 */
 
 #interviewPage {
-  --ink: #171b18;
-  --muted: #69716b;
-  --sage: #627568;
-  --sage-dark: #26362d;
-  --line: #dedfd9;
+  --ink: #17254d;
+  --muted: #61708f;
+  --sage: #4f7fd6;
+  --sage-dark: #2b4e9e;
+  --line: #dfe7f6;
   padding: 8px 0 48px;
 }
 
@@ -26,7 +26,7 @@
   padding: clamp(36px, 5vw, 60px);
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: linear-gradient(135deg, #fafaf7 0%, #f3f5f1 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #eef4ff 100%);
 }
 
 .interview-hero-tag {
@@ -34,9 +34,9 @@
   padding: 5px 11px;
   color: var(--sage-dark);
   font-size: 12px;
-  border-color: #d7dcd7;
+  border-color: #dbe4f5;
   border-radius: 999px;
-  background: #eef2ee;
+  background: #eef3fc;
 }
 
 #interviewPage .interview-hero-title {
@@ -142,8 +142,8 @@
 
 .paper-card:hover {
   color: var(--ink);
-  border-color: #b9c7bd;
-  box-shadow: 0 8px 20px rgba(38, 54, 45, 0.08);
+  border-color: #b9c9e3;
+  box-shadow: 0 8px 20px rgba(23, 37, 77, 0.08);
   transform: translateY(-2px);
 }
 
@@ -189,7 +189,7 @@
 
 .paper-arrow {
   flex: none;
-  color: #a8b2ab;
+  color: #a8b7ce;
 }
 
 /* ---------- AI 模拟面试 ---------- */
@@ -256,8 +256,8 @@
   gap: 8px;
   min-height: 200px;
   border-radius: 14px;
-  background: radial-gradient(circle at 50% 30%, #e4f5ee 0%, #f3f8f4 60%, #fff 100%);
-  border: 1px dashed #b9dccd;
+  background: radial-gradient(circle at 50% 30%, #e8f0ff 0%, #f3f7ff 60%, #fff 100%);
+  border: 1px dashed #b9d2ff;
   overflow: hidden;
 }
 
@@ -287,10 +287,10 @@
   padding: 6px 10px;
   border-radius: 999px 999px 999px 4px;
   background: #fff;
-  border: 1px solid #c9dfd4;
-  color: #0f6e56;
+  border: 1px solid #c9dcfb;
+  color: #2b4e9e;
   font-size: 11px;
-  box-shadow: 0 4px 10px rgba(38, 54, 45, 0.08);
+  box-shadow: 0 4px 10px rgba(23, 37, 77, 0.08);
 }
 
 .predict-form {
@@ -333,7 +333,7 @@
 }
 
 .interviewer-card {
-  border: 1px solid #bfe3d4;
+  border: 1px solid #bfd6fb;
   border-radius: 16px;
   background: linear-gradient(165deg, #dff5ec 0%, #eef8f3 55%, #e4f0fa 100%);
 }
@@ -355,8 +355,8 @@
   justify-content: center;
   border-radius: 50%;
   background: #fff;
-  border: 1px solid #cfe7db;
-  box-shadow: 0 8px 18px rgba(38, 54, 45, 0.1);
+  border: 1px solid #cddffb;
+  box-shadow: 0 8px 18px rgba(23, 37, 77, 0.1);
 }
 
 .interviewer-name {
@@ -367,7 +367,7 @@
 
 .interviewer-slogan {
   margin-bottom: 6px;
-  color: #52645a;
+  color: #52648a;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -395,8 +395,8 @@
 }
 
 .practice-item:hover {
-  border-color: #b9c7bd;
-  box-shadow: 0 6px 16px rgba(38, 54, 45, 0.08);
+  border-color: #b9c9e3;
+  box-shadow: 0 6px 16px rgba(23, 37, 77, 0.08);
   transform: translateY(-1px);
 }
 
@@ -408,7 +408,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: #1f6b52;
+  color: #2b4e9e;
   font-size: 17px;
 }
 
@@ -432,9 +432,9 @@
   margin: 0;
   padding: 0 5px;
   border-radius: 4px;
-  background: #f1efe8;
+  background: #eef3fc;
   border-color: #e4e2d8;
-  color: #6d746f;
+  color: #62739a;
   font-size: 10px;
   line-height: 17px;
 }
@@ -454,7 +454,7 @@
 
 .practice-item-disabled {
   justify-content: center;
-  color: #a8b2ab;
+  color: #a8b7ce;
   font-size: 12px;
   cursor: default;
   border-style: dashed;
@@ -489,8 +489,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 12px;
-  background: #e1f5ee;
-  color: #0f6e56;
+  background: #e8f0ff;
+  color: #2b4e9e;
   font-size: 19px;
 }
 

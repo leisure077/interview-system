@@ -3,6 +3,7 @@ import { getQuestionBankVoByIdUsingGet } from "@/api/questionBankController";
 import { getQuestionVoByIdUsingGet } from "@/api/questionController";
 import { Content } from "antd/es/layout/layout";
 import QuestionCard from "@/components/QuestionCard";
+import BackToBankLink from "@/components/BackToBankLink";
 import PracticeControls from "@/components/PracticeControls";
 import BankToc from "./components/BankToc";
 import QuestionNav from "./components/QuestionNav";
@@ -74,6 +75,7 @@ export default async function BankQuestionPage({
           selectedId={String(question.id)}
         />
         <Content className="bank-question-content">
+          <BackToBankLink bankId={questionBankId} bankTitle={bank.title} />
           <QuestionCard question={question} />
           <QuestionNav
             bankId={questionBankId}

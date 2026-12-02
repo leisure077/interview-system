@@ -20,6 +20,8 @@ import com.leisure.mianshiya.common.ErrorCode;
 import com.leisure.mianshiya.common.ResultUtils;
 import com.leisure.mianshiya.exception.ThrowUtils;
 import com.leisure.mianshiya.model.entity.User;
+import com.leisure.mianshiya.model.entity.Question;
+import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -38,10 +40,13 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -70,6 +75,9 @@ public class AgentController {
 
     private static final long PING_INTERVAL_SECONDS = 15L;
 
+    /** 同类题卡片单轮最多下发数量 */
+    private static final int MAX_QUESTION_CARDS = 3;
+
     private static final ScheduledExecutorService PING_SCHEDULER = Executors.newScheduledThreadPool(1, r -> {
         Thread thread = new Thread(r, "agent-sse-ping");
         thread.setDaemon(true);
@@ -87,6 +95,9 @@ public class AgentController {
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private QuestionService questionService;
 
     @Resource
     @Qualifier("aiStreamExecutor")
@@ -200,6 +211,16 @@ public class AgentController {
                 AiReply reply = agentService.chat(loginUser.getId(), id,
                         userMessage, new SseListener(id, emitter, clientGone, failed, doneSent, traceId, ragHitsRef));
                 if (!failed.get()) {
+                    // 同类题卡片：以结构化 JSON 下发（MessageType=QuestionCard），前端禁止从文本正则解析
+                    if (session.getType() == AgentSessionType.SOLVE
+                            && wantsSimilarQuestion(request.getContent())) {
+                        List<Map<String, Object>> cards = buildQuestionCards(ragHitsRef.get(), session.getQuestionId());
+                        if (!cards.isEmpty()) {
+                            Map<String, Object> cardPayload = new LinkedHashMap<>();
+                            cardPayload.put("cards", cards);
+                            sendQuietly(emitter, clientGone, "question_card", JSON.toJSONString(cardPayload));
+                        }
+                    }
                     // done 统一由外层发送：需要回查最新会话，拿到最终助手消息 seq 与 token 汇总
                     AgentSession latest = agentService.getSession(id);
                     aiQuotaService.addTokens(loginUser.getId(),
@@ -374,6 +395,131 @@ public class AgentController {
             result.add(item);
         }
         return result;
+    }
+
+    /** 用户是否在要同类题（后端判定意图，不依赖前端解析文本） */
+    private static boolean wantsSimilarQuestion(String content) {
+        if (StringUtils.isBlank(content)) {
+            return false;
+        }
+        String[] keywords = {"同类题", "相似题", "类似题", "再来一题", "练练", "推荐一道", "推荐题", "换一道"};
+        for (String keyword : keywords) {
+            if (content.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 用本轮 RAG 命中构建同类题卡片（去重、排除当前题、最多 {@link #MAX_QUESTION_CARDS} 条）。
+     * RAG 不可用（ES 未部署 / 无命中）时降级为按标签从 MySQL 选题，保证功能可用。
+     * 卡片数据由后端组装成 JSON 下发，前端只按 QuestionCard 类型渲染，禁止解析文本。
+     */
+    private List<Map<String, Object>> buildQuestionCards(List<com.leisure.mianshiya.agent.rag.RagHit> hits,
+                                                        Long currentQuestionId) {
+        List<Map<String, Object>> cards = new ArrayList<>();
+        if (hits != null && !hits.isEmpty()) {
+            Set<Long> seen = new LinkedHashSet<>();
+            for (com.leisure.mianshiya.agent.rag.RagHit hit : hits) {
+                Long questionId = hit.getQuestionId();
+                if (questionId == null || hit.isCurrentQuestion() || questionId.equals(currentQuestionId)) {
+                    continue;
+                }
+                if (!seen.add(questionId)) {
+                    continue;
+                }
+                Question question = questionService.getQuestionWithCache(questionId);
+                if (question == null) {
+                    continue;
+                }
+                cards.add(toQuestionCard(question));
+                if (cards.size() >= MAX_QUESTION_CARDS) {
+                    break;
+                }
+            }
+        }
+        if (cards.isEmpty() && currentQuestionId != null) {
+            cards = recommendByTags(currentQuestionId);
+        }
+        return cards;
+    }
+
+    /** 按当前题目标签从题库兜底推荐同类题 */
+    private List<Map<String, Object>> recommendByTags(Long currentQuestionId) {
+        Question current = questionService.getQuestionWithCache(currentQuestionId);
+        if (current == null) {
+            return Collections.emptyList();
+        }
+        List<String> tags = parseTags(current.getTags());
+        if (tags.isEmpty()) {
+            return Collections.emptyList();
+        }
+        com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Question> wrapper =
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+        wrapper.eq("isDelete", 0)
+                .ne("id", currentQuestionId)
+                .and(w -> {
+                    for (int i = 0; i < tags.size(); i++) {
+                        String like = "\"" + tags.get(i) + "\"";
+                        if (i == 0) {
+                            w.like("tags", like);
+                        } else {
+                            w.or().like("tags", like);
+                        }
+                    }
+                })
+                .orderByDesc("priority")
+                .last("limit " + MAX_QUESTION_CARDS);
+        List<Question> questions = questionService.list(wrapper);
+        List<Map<String, Object>> cards = new ArrayList<>();
+        for (Question question : questions) {
+            cards.add(toQuestionCard(question));
+        }
+        return cards;
+    }
+
+    private static Map<String, Object> toQuestionCard(Question question) {
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("id", question.getId());
+        card.put("title", question.getTitle());
+        card.put("tags", parseTags(question.getTags()));
+        card.put("summary", summarize(question.getContent()));
+        card.put("url", "/question/" + question.getId());
+        List<Map<String, Object>> actions = new ArrayList<>();
+        actions.add(cardAction("view_bank", "查看题目"));
+        actions.add(cardAction("add_bank", "加入题库"));
+        actions.add(cardAction("solve", "去解答"));
+        card.put("actions", actions);
+        return card;
+    }
+
+    private static Map<String, Object> cardAction(String type, String label) {
+        Map<String, Object> action = new LinkedHashMap<>();
+        action.put("type", type);
+        action.put("label", label);
+        return action;
+    }
+
+    /** 标签以 JSON 数组字符串存储，如 ["Java","并发"] */
+    private static List<String> parseTags(String tags) {
+        if (StringUtils.isBlank(tags)) {
+            return Collections.emptyList();
+        }
+        try {
+            return JSON.parseArray(tags, String.class);
+        } catch (Exception e) {
+            return Collections.emptyList();
+        }
+    }
+
+    /** 摘要：去掉 Markdown 符号并压平空白，截断到 120 字 */
+    private static String summarize(String content) {
+        if (StringUtils.isBlank(content)) {
+            return "";
+        }
+        String text = content.replaceAll("[#>*`_\\-]", "").replaceAll("\\s+", " ").trim();
+        return text.length() > 120 ? text.substring(0, 120) + "…" : text;
     }
 
     private static Integer lastAssistantSeq(AgentSession session) {

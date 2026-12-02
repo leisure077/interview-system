@@ -21,6 +21,7 @@ import {
   streamInterviewReport,
 } from "@/libs/interviewApi";
 import { SentenceSplitter, TtsSpeaker, VoiceRecognizer, isTtsSupported } from "./voiceShell";
+import MoShi from "@/components/AiAssistant/MoShi";
 import MdViewer from "@/components/MdViewer";
 import { stripPromptFence } from "@/utils/promptText";
 import "./interview.css";
@@ -444,7 +445,9 @@ export default function InterviewRoom({ plan, onExit }: InterviewRoomProps) {
     <div className="interview-room">
       <div className="interview-header">
         <div className="interview-header-left">
-          <span className="interview-avatar">墨师</span>
+          <span className="interview-avatar" aria-hidden>
+            <MoShi mood="idle" size={40} />
+          </span>
           <div>
             <div className="interview-position">AI 模拟面试 · {plan.position}</div>
             <div className="interview-sub">

@@ -247,7 +247,10 @@ public class GeminiAiProvider implements AiProvider {
             if (StrUtil.isNotBlank(name)) {
                 builder.name = name;
             }
-            builder.arguments.append(function.path("arguments").asText(""));
+            JsonNode argumentsNode = function.path("arguments");
+            // 部分 OpenAI 兼容实现会把 arguments 直接给成 JSON 对象而非字符串
+            builder.arguments.append(argumentsNode.isObject() || argumentsNode.isArray()
+                    ? argumentsNode.toString() : argumentsNode.asText(""));
         }
     }
 
@@ -258,7 +261,7 @@ public class GeminiAiProvider implements AiProvider {
         List<ToolCall> result = new ArrayList<>();
         for (ToolCallBuilder builder : builders.values()) {
             if (StrUtil.isNotBlank(builder.name)) {
-                result.add(new ToolCall(builder.id, builder.name, builder.arguments.toString()));
+                result.add(new ToolCall(builder.id, builder.name, normalizeArguments(builder.arguments.toString())));
             }
         }
         return result;
@@ -268,6 +271,27 @@ public class GeminiAiProvider implements AiProvider {
         private String id = "";
         private String name = "";
         private final StringBuilder arguments = new StringBuilder();
+    }
+
+    /**
+     * 工具入参必须是合法 JSON 字符串：空串 / 非法片段统一归一为 "{}"。
+     * 否则下一轮回传历史 tool_calls 时，DashScope（qwen）会直接 400：
+     * The "function.arguments" parameter ... must be in JSON format。
+     */
+    static String normalizeArguments(String arguments) {
+        if (StrUtil.isBlank(arguments)) {
+            return "{}";
+        }
+        try {
+            JsonNode node = MAPPER.readTree(arguments);
+            if (node == null || node.isNull()) {
+                return "{}";
+            }
+            return node.toString();
+        } catch (JsonProcessingException e) {
+            log.warn("工具入参不是合法 JSON，归一为空对象：{}", StrUtil.maxLength(arguments, 100));
+            return "{}";
+        }
     }
 
     String buildRequestBody(AiPrompt prompt) {
@@ -341,7 +365,9 @@ public class GeminiAiProvider implements AiProvider {
                 tcNode.put("type", "function");
                 ObjectNode fn = tcNode.putObject("function");
                 fn.put("name", tc.getName());
-                fn.put("arguments", tc.getArguments());
+                // DashScope 等兼容端点要求 arguments 必须是合法 JSON 字符串，空串会报
+                // invalid_parameter_error: The "function.arguments" ... must be in JSON format
+                fn.put("arguments", normalizeArguments(tc.getArguments()));
             }
         }
         if (msg.getRole() == ChatRole.TOOL) {
@@ -414,7 +440,9 @@ public class GeminiAiProvider implements AiProvider {
             String id = tc.path("id").asText("");
             JsonNode fn = tc.path("function");
             String name = fn.path("name").asText("");
-            String arguments = fn.path("arguments").asText("");
+            JsonNode argsNode = fn.path("arguments");
+            String arguments = normalizeArguments(argsNode.isObject() || argsNode.isArray()
+                    ? argsNode.toString() : argsNode.asText(""));
             if (StrUtil.isNotBlank(name)) {
                 result.add(new ToolCall(id, name, arguments));
             }

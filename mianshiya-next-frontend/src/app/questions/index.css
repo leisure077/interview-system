@@ -10,24 +10,24 @@
   align-items: center;
   gap: 24px;
   padding: clamp(22px, 3vw, 32px) clamp(22px, 3vw, 34px);
-  border: 1px solid #e3e6e0;
+  border: 1px solid #e3eaf7;
   border-radius: 20px;
-  background: linear-gradient(135deg, #fafaf7 0%, #f1f5f1 100%);
+  background: linear-gradient(135deg, #ffffff 0%, #eef4ff 100%);
 }
 
 .questions-eyebrow {
   display: inline-block;
   padding: 4px 11px;
   border-radius: 999px;
-  background: #eef2ee;
-  color: #33443a;
+  background: #eef3fc;
+  color: #33446a;
   font-size: 11px;
   letter-spacing: 0.08em;
 }
 
 #questionsPage .questions-hero-title {
   margin: 12px 0 8px;
-  color: #171b18;
+  color: #17254d;
   font-size: clamp(26px, 3vw, 34px);
   font-weight: 560;
   letter-spacing: -0.03em;
@@ -36,7 +36,7 @@
 #questionsPage .questions-hero-desc {
   margin: 0;
   max-width: 620px;
-  color: #69716b;
+  color: #61708f;
   font-size: 13.5px;
   line-height: 1.7;
 }
@@ -60,13 +60,13 @@
 }
 
 .questions-stat strong {
-  color: #1d2a22;
+  color: #17254d;
   font-size: 20px;
   line-height: 1.2;
 }
 
 .questions-stat span {
-  color: #8a928b;
+  color: #8a9bb8;
   font-size: 11.5px;
 }
 
@@ -85,6 +85,14 @@
 .questions-aside {
   position: sticky;
   top: 16px;
+}
+
+/* 新 AI 悬浮窗接管时，隐藏右侧旧面板，让主区域铺满 */
+body[data-ai-scene="questions"] .questions-aside {
+  display: none;
+}
+body[data-ai-scene="questions"] .questions-body {
+  grid-template-columns: 1fr;
 }
 
 @media (max-width: 1200px) {

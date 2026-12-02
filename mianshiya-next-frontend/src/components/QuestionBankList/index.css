@@ -2,7 +2,7 @@
 
 .question-bank-card {
   height: 100%;
-  border-color: #dedfd9;
+  border-color: #dfe7f6;
   border-radius: 14px;
   background: transparent;
   box-shadow: none;
@@ -12,7 +12,7 @@
 .question-bank-card:hover {
   transform: translateY(-2px);
   border-color: #bfc7c0;
-  background: #fafaf7;
+  background: #ffffff;
 }
 
 .question-bank-card .ant-card-body { padding: 20px; }
@@ -25,7 +25,7 @@
 }
 
 .question-bank-card .ant-avatar {
-  color: #526459;
+  color: #4a6fa8;
   border: 1px solid #d8dcd7;
   border-radius: 11px;
   background: #eef1ed;
@@ -35,7 +35,7 @@
 .question-bank-title {
   overflow: hidden;
   margin-bottom: 5px;
-  color: #1c211d;
+  color: #17254d;
   font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -43,4 +43,4 @@
 }
 .question-bank-copy .ant-typography { margin: 0; color: #747b76; font-size: 12px; }
 .question-bank-arrow { color: #a6ada8; font-size: 11px; transition: transform 180ms ease, color 180ms ease; }
-.question-bank-card:hover .question-bank-arrow { color: #26362d; transform: translateX(2px); }
+.question-bank-card:hover .question-bank-arrow { color: #2b4e9e; transform: translateX(2px); }

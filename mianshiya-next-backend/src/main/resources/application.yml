@@ -3,6 +3,12 @@
 spring:
   application:
     name: mianshiya-next-backend
+  # devtools 热重启与 nacos-spring-context 不兼容：类变更触发的重启必然失败
+  #（restart 时引用已关闭的 context，Application run failed），且会瘫痪正在运行的旧实例。
+  # 开发期统一用 .scripts/start-dev.ps1 重启进程，这里关掉自动重启。
+  devtools:
+    restart:
+      enabled: false
   # ES / RabbitMQ 已通过 docker-compose 部署，自动装配恢复；若本机没起依赖可临时把下面两行加回来
   autoconfigure:
     exclude:

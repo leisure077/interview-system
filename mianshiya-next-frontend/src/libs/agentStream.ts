@@ -3,6 +3,30 @@ import { resolveBrowserBaseUrl } from "@/libs/request";
 /**
  * Agent 会话 / 消息 / 步骤的前端类型（对应后端 VO）。
  */
+/**
+ * 消息类型：TEXT 普通文本；QUESTION_CARD 由后端下发的结构化题目卡片
+ * （禁止前端从文本正则解析卡片数据）
+ */
+export type AgentMessageType = "TEXT" | "QUESTION_CARD";
+
+export interface QuestionCardAction {
+  /** view_bank / add_bank / solve，后端可扩展 */
+  type: string;
+  label: string;
+  /** 可选跳转地址，缺省由前端按题目 id 生成 */
+  url?: string;
+}
+
+/** 后端 question_card 事件 / QUESTION_CARD 消息携带的数据结构 */
+export interface QuestionCardData {
+  id: number;
+  title: string;
+  tags: string[];
+  summary: string;
+  url?: string;
+  actions?: QuestionCardAction[];
+}
+
 export interface AgentChatMessage {
   seq?: number;
   role: "USER" | "ASSISTANT" | "SYSTEM" | "TOOL";
@@ -10,6 +34,10 @@ export interface AgentChatMessage {
   name?: string;
   toolCallId?: string;
   status?: string;
+  /** 消息类型，缺省按 TEXT 处理 */
+  type?: AgentMessageType;
+  /** type=QUESTION_CARD 时携带的结构化卡片数据 */
+  questionCard?: QuestionCardData;
 }
 
 export interface AgentStepItem {
@@ -64,6 +92,8 @@ export interface AgentStreamHandlers {
   onStep?: (step: AgentStepItem) => void;
   /** 预检索命中早于模型响应到达，可用于即时展示「正在参考 N 条题库片段」 */
   onRagHits?: (hits: RagHitMeta[]) => void;
+  /** 后端下发的结构化题目卡片（同类题推荐），不允许前端从文本解析 */
+  onQuestionCards?: (cards: QuestionCardData[]) => void;
   onDelta: (text: string) => void;
   onDone: (meta: AgentDoneMeta) => void;
   onFailed: (message: string) => void;
@@ -81,11 +111,17 @@ interface BaseResponse<T> {
 }
 
 async function jsonRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${baseUrl}/api${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
-    ...init,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api${path}`, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      ...init,
+    });
+  } catch {
+    // 后端未启动 / 网络中断：抛业务错误，调用方按普通失败处理，避免 "Failed to fetch" 裸抛
+    throw new Error("网络连接失败，请确认后端服务已启动");
+  }
   if (!response.ok) {
     throw new Error(`请求失败：${response.status}`);
   }
@@ -253,6 +289,9 @@ function dispatchFrame(frame: string, handlers: AgentStreamHandlers) {
       break;
     case "rag":
       handlers.onRagHits?.(data.ragHits ?? []);
+      break;
+    case "question_card":
+      handlers.onQuestionCards?.(data.cards ?? []);
       break;
     case "delta":
       handlers.onDelta(data.delta ?? "");

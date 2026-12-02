@@ -39,7 +39,7 @@ const UserRegisterPage: React.FC = () => {
     <div id="userRegisterPage">
       <LoginForm
         form={form}
-        logo={<span className="auth-brand-mark"><img src="/assets/logo.png" alt="面试刷题平台" style={{ width: 28, height: 28 }} /></span>}
+        logo={<span className="auth-brand-mark"><img src="/assets/logo-otter-cap-64.png" alt="墨师 · 面试刷题平台" style={{ width: 36, height: 36 }} /></span>}
         title="创建账号"
         subTitle="开始构建你的面试知识体系"
         submitter={{

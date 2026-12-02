@@ -1,5 +1,5 @@
-.question-card .ant-card { border-color: #dedfd9; border-radius: 16px; background: #fafaf7; box-shadow: none; }
+.question-card .ant-card { border-color: #dfe7f6; border-radius: 16px; background: #ffffff; box-shadow: none; }
 .question-card .ant-card-body { padding: clamp(22px, 4vw, 38px); }
-.question-card h1.ant-typography { margin-bottom: 14px; color: #171b18; font-weight: 560; letter-spacing: -0.025em; }
-.question-card .ant-card-head { min-height: 58px; padding-inline: clamp(22px, 4vw, 38px); border-bottom-color: #e2e3de; }
-.question-card .ant-card-head-title { color: #26362d; font-size: 15px; font-weight: 650; }
+.question-card h1.ant-typography { margin-bottom: 14px; color: #17254d; font-weight: 560; letter-spacing: -0.025em; }
+.question-card .ant-card-head { min-height: 58px; padding-inline: clamp(22px, 4vw, 38px); border-bottom-color: #e2e9f6; }
+.question-card .ant-card-head-title { color: #2b4e9e; font-size: 15px; font-weight: 650; }

@@ -30,7 +30,7 @@ export const INTERVIEW_TOPICS: InterviewTopic[] = [
     badges: ["大厂"],
     desc: "帮你构思有竞争力的自我介绍",
     icon: <SmileOutlined />,
-    accent: "#e1f5ee",
+    accent: "#e2edff",
   },
   {
     key: "project",
@@ -54,7 +54,7 @@ export const INTERVIEW_TOPICS: InterviewTopic[] = [
     badges: ["大厂", "央国企"],
     desc: "教你用面试思维应对个人信息题",
     icon: <IdcardOutlined />,
-    accent: "#e9f5ef",
+    accent: "#e8f0ff",
   },
   {
     key: "scenario",
@@ -62,7 +62,7 @@ export const INTERVIEW_TOPICS: InterviewTopic[] = [
     badges: ["大厂", "央国企"],
     desc: "深入讲解，助你学会情景题面试技巧",
     icon: <TeamOutlined />,
-    accent: "#e3f6f0",
+    accent: "#e5eeff",
   },
   {
     key: "analysis",

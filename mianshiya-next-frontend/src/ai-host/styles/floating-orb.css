@@ -1,0 +1,207 @@
+/* ============================================================
+ * FloatingOrb —— 墨师悬浮球（宿主壳）
+ * 三层嵌套结构：
+ *   外层 .floating-orb            —— position:fixed + z-index（不含 transform）
+ *   中层 .floating-orb-drag-wrapper —— transform 位移 + 半隐藏缩进
+ *   内层 墨师本体 + 气泡           —— 气泡 absolute 定位相对外层
+ * ============================================================ */
+
+/* ---------- 外层容器 ---------- */
+
+.floating-orb {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  pointer-events: none;
+  /* 位移放在外层：外层盒子 = 墨师盒子，气泡 absolute 才有正确锚点 */
+  --orb-x: 0px;
+  --orb-y: 0px;
+  transform: translate(var(--orb-x), var(--orb-y));
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+  touch-action: none;
+}
+
+.floating-orb.is-dragging {
+  transition: none;
+}
+
+/* ---------- 中层包装 ---------- */
+
+.floating-orb-drag-wrapper {
+  position: relative;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+  touch-action: none;
+}
+
+.floating-orb.is-dragging .floating-orb-drag-wrapper {
+  transition: none;
+}
+
+/* 半隐藏缩进 */
+.floating-orb.is-hidden[data-side="right"] .floating-orb-drag-wrapper {
+  transform: translateX(60%);
+}
+.floating-orb.is-hidden[data-side="left"] .floating-orb-drag-wrapper {
+  transform: translateX(-60%);
+}
+
+/* 轻微贴边提示 */
+.floating-orb[data-side="right"]:not(.is-hidden):not(.is-dragging) .floating-orb-drag-wrapper {
+  transform: translateX(-2px);
+}
+.floating-orb[data-side="left"]:not(.is-hidden):not(.is-dragging) .floating-orb-drag-wrapper {
+  transform: translateX(2px);
+}
+
+/* ---------- 气泡 ---------- */
+
+.floating-orb-bubble {
+  position: absolute;
+  /* 相对墨师本体（外层 118×118 盒子）向上偏移，尾巴朝下指向墨师 */
+  right: 8px;
+  bottom: calc(100% + 10px);
+  max-width: 220px;
+  padding: 10px 30px 10px 12px;
+  border: 1px solid #dfe7f6;
+  border-radius: 14px 14px 4px 14px;
+  background: #ffffff;
+  color: #17254d;
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-align: left;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 10px 26px rgba(23, 37, 77, 0.14);
+  animation: floating-bubble-in 0.32s ease both;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  display: none;
+}
+
+.floating-orb-bubble.is-visible {
+  display: block;
+}
+
+.floating-orb-bubble:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px rgba(23, 37, 77, 0.2);
+}
+
+.floating-orb-bubble::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border-right: 1px solid #dfe7f6;
+  border-bottom: 1px solid #dfe7f6;
+  transform: rotate(45deg);
+}
+
+/* 半隐藏 / 拖拽 / 面板开：强制隐藏气泡 */
+.floating-orb.is-hidden .floating-orb-bubble,
+.floating-orb.is-dragging .floating-orb-bubble,
+.floating-orb.is-panel-open .floating-orb-bubble {
+  display: none !important;
+}
+
+/* 关闭按钮 */
+.floating-orb-bubble-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #93a6c8;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.floating-orb-bubble-close:hover {
+  background: #eef4ff;
+  color: #2b4e9e;
+}
+
+/* ---------- 墨师本体 ---------- */
+
+.floating-orb-mascot {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: 0;
+  cursor: grab;
+  pointer-events: auto;
+  filter: drop-shadow(0 10px 18px rgba(23, 37, 77, 0.18));
+  transition: transform 0.18s ease, filter 0.18s ease;
+  transform-origin: bottom center;
+}
+
+.floating-orb.is-dragging .floating-orb-mascot {
+  cursor: grabbing;
+  filter: drop-shadow(0 14px 24px rgba(23, 37, 77, 0.28));
+}
+
+.floating-orb-mascot:hover {
+  transform: translateY(-4px) scale(1.03) rotate(-1.5deg);
+  filter: drop-shadow(0 14px 22px rgba(23, 37, 77, 0.24));
+}
+
+.floating-orb-mascot:active {
+  transform: translateY(-1px) scale(0.98);
+}
+
+.floating-orb.is-busy .floating-orb-mascot {
+  filter: drop-shadow(0 10px 18px rgba(91, 147, 232, 0.45));
+}
+
+.floating-orb.is-bouncing .floating-orb-mascot {
+  animation: floating-orb-boing 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- 移动端 ---------- */
+
+@media (max-width: 640px) {
+  .floating-orb-bubble {
+    max-width: 168px;
+    bottom: calc(100% + 8px);
+    right: 4px;
+    font-size: 12px;
+  }
+}
+
+/* ---------- 动画关键帧 ---------- */
+
+@keyframes floating-bubble-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes floating-orb-boing {
+  0%   { transform: translateY(0) scale(1); }
+  18%  { transform: translateY(4px) scale(1.08, 0.9); }
+  42%  { transform: translateY(-10px) scale(0.94, 1.08); }
+  68%  { transform: translateY(-2px) scale(1.03, 0.97); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* ---------- 可访问性 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-orb-drag-wrapper,
+  .floating-orb-mascot,
+  .floating-orb.is-bouncing .floating-orb-mascot,
+  .floating-orb-bubble {
+    animation: none !important;
+    transition: none !important;
+  }
+}

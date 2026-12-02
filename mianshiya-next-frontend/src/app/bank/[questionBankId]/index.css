@@ -1,4 +1,4 @@
 #bankPage { width: 100%; padding-top: 12px; }
-#bankPage > .ant-card { border-color: #dedfd9; border-radius: 16px; background: #fafaf7; box-shadow: none; }
+#bankPage > .ant-card { border-color: #dfe7f6; border-radius: 16px; background: #ffffff; box-shadow: none; }
 #bankPage > .ant-card .ant-card-body { padding: 28px; }
 #bankPage > .ant-card .ant-avatar { border-radius: 12px; background: #eef1ed; }

@@ -1,9 +1,9 @@
 .my-banks {
   margin-top: 24px;
   padding: 20px 24px;
-  border: 1px solid #dedfd9;
+  border: 1px solid #dfe7f6;
   border-radius: 16px;
-  background: #fafaf7;
+  background: #ffffff;
 }
 
 .my-banks-head {
@@ -23,16 +23,16 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: #7b837c;
+  color: #71829f;
   font-size: 12.5px;
 }
 
 .my-banks-tag {
   margin: 0;
   border-radius: 999px;
-  border-color: #e2e7e1;
+  border-color: #e2e9f6;
   background: #f2f4f0;
-  color: #5f6962;
+  color: #5f7194;
   font-size: 11px;
 }
 
@@ -43,7 +43,7 @@
   gap: 16px;
   margin-top: 24px;
   padding: 18px 24px;
-  border: 1px dashed #d7dcd6;
+  border: 1px dashed #dbe4f5;
   border-radius: 16px;
-  background: #f7f8f4;
+  background: #f7f9ff;
 }

@@ -11,6 +11,131 @@
 
 
 
+## 当前环境与一键启动（2026-12-01）
+
+> 这一节描述本机当前实际可运行的形态；下面「快速启动」是按 Docker 全依赖从零启动的完整流程，两套路径按需选择。
+
+### 当前环境
+
+| 项 | 当前值 |
+| --- | --- |
+| 操作系统 / Shell | Windows + PowerShell 5 |
+| JDK | 17（`JAVA_HOME` 已指向 JDK17） |
+| Node / npm | Node 24 / npm 11 |
+| MySQL | 本机 `3308` 已启动，库 `mianshiya`，默认 `root / 123456` |
+| Redis | 本机 `6379` 已启动 |
+| Docker Desktop | 未运行 |
+| Elasticsearch / RabbitMQ | 未启动 |
+| 运行模式 | 核心模式：禁用 ES 搜索/同步与 MQ 消费 |
+| 前端 / 后端 | http://localhost:3000 / http://localhost:8101/api |
+
+### 一键启动（推荐）
+
+根目录双击：
+
+- `start-all.bat`：检查依赖 → 启动后端 → 启动前端 → 等待端口就绪 → 打开浏览器
+- `stop-all.bat`：停止前端和后端（不停止 MySQL / Redis）
+
+脚本会处理这些常见问题：
+
+1. 检查 JDK17、Node/npm、前后端目录
+2. 清理占用 `3000` / `8101` 的旧进程
+3. 检查 MySQL `3308`、Redis `6379`；缺失时尝试通过 Docker Desktop 拉起
+4. 有 ES/RabbitMQ 时自动走完整模式，没有则走核心模式
+5. 后端用 `mvnw spring-boot:run`，前端用 `npm run dev -- -p 3000`
+6. 前端启动失败会自动清理 `.next` 重试一次
+7. 日志写到 `.logs/backend.*.log`、`.logs/frontend.*.log`
+
+常用参数：
+
+```powershell
+start-all.bat -Full          # 尝试用 Docker 启动 ES/RabbitMQ，启用完整功能
+start-all.bat -MockAi        # 使用本地 mock AI，不读取 API Key
+start-all.bat -NoBrowser     # 启动后不自动打开浏览器
+start-all.bat -DbPort 3399   # MySQL 不在 3308 时指定端口
+start-all.bat -Stop          # 只停止前后端
+```
+
+### 真实 AI 模型
+
+当前默认接阿里云百炼的 `qwen-plus`（OpenAI 兼容端点），由一键脚本把 Key 注入进程环境变量，不写入仓库、不打印明文：
+
+- 当前机器默认：真实模型（脚本能找到 CSV 时）
+- CSV 不存在：自动回退 mock
+- `start-all.bat -MockAi`：强制本地 mock，不需要 Key
+- `start-all.bat -ApiKeyCsv <你的 apiKey.csv> -AiModel <模型名>`：换 Key 或换模型
+
+后端配置里真实 provider 仍沿用历史枚举名 `gemini`，实际请求的是 `AI_BASE_URL` 指向的 OpenAI 兼容端点；相关变量：`AI_PROVIDER`、`AI_MODEL`、`AI_BASE_URL`、`GEMINI_API_KEY`、`AI_TIMEOUT_SECONDS`。
+
+手工启动见下面「快速启动」；当前机器没有 ES/RabbitMQ，后端需要带核心模式环境变量启动，前端固定 3000 端口。
+
+## 项目结构
+
+```text
+mianshiya-next-master/
+├─ mianshiya-next-frontend/              # Next.js 14 App Router 前端
+│  ├─ src/app/                           # 首页、题库、题目、搜索、面试、AI、管理、用户
+│  ├─ src/components/                    # 墨师 AiAssistant、题目 AI 面板、页脚等
+│  ├─ src/layouts/BasicLayout/           # 顶部导航、搜索框、全局布局
+│  ├─ src/api/                           # OpenAPI 生成的接口客户端
+│  ├─ src/stores/                        # Redux Toolkit 全局状态
+│  ├─ src/access/                        # 前端权限控制
+│  └─ public/assets/                     # 分类图标、带学士帽水獭 logo
+├─ mianshiya-next-backend/               # Spring Boot 2.7 + Java 17 后端
+│  ├─ src/main/java/com/leisure/mianshiya/
+│  │  ├─ controller/ service/ mapper/ model/    # 分层业务
+│  │  ├─ cache/ mq/ job/                        # 多级缓存、ES 同步、定时对账
+│  │  ├─ ai/ agent/ mcp/                        # AI 讲解、Agent、MCP
+│  │  ├─ blackfilter/ sentinel/ satoken/ guard/ # 安全与风控
+│  │  └─ config/ common/ exception/ utils/      # 配置与通用能力
+│  ├─ src/main/resources/                # application*.yml、mapper XML、Sentinel 规则
+│  ├─ sql/                               # 建表与初始化数据
+│  ├─ perf/                              # JMeter 压测与 AI 质量评测
+│  └─ Dockerfile
+├─ docker/                               # Elasticsearch IK 镜像等
+├─ docs/                                 # 架构图与设计说明
+├─ .scripts/start-dev.ps1                # 一键启动核心脚本
+├─ start-all.bat / stop-all.bat          # Windows 一键启停
+├─ docker-compose.yml                    # 依赖 + 前后端编排
+└─ README.md
+```
+
+品牌化相关文件集中在：
+
+- 墨师形象：`mianshiya-next-frontend/src/components/AiAssistant/MoShi.tsx`
+- 状态动画：`mianshiya-next-frontend/src/components/AiAssistant/moshi.css`
+- 停靠/气泡/点击弹跳：`mianshiya-next-frontend/src/components/AiAssistant/assistant.css`
+- 带学士帽 logo：`mianshiya-next-frontend/public/assets/logo-otter-cap-*`、`src/app/icon.svg`、`src/app/favicon.ico`
+
+## 当前完成情况
+
+| 模块 | 状态 | 说明 |
+| --- | --- | --- |
+| 蓝白主题 | 已完成 | 主色 `#2b4e9e` / `#5b93e8` / `#17254d`，首页、题库、题目、面试、AI 面板统一 |
+| 墨师小水獭 | 已完成 | 待机/思考/输出/睡眠/答对 5 种状态，靠边停靠、气泡、点击弹跳、水波纹、随机回应 |
+| 品牌图标 | 已完成 | 带学士帽水獭作为 favicon、标题栏、登录/注册 logo，含 apple-touch-icon |
+| 一键启动 | 已完成 | `start-all.bat` / `stop-all.bat`，核心模式与完整模式自动切换 |
+| 真实 AI | 已完成 | `qwen-plus`（阿里云百炼 OpenAI 兼容端点），Key 只注入进程环境变量 |
+| 核心业务 | 已完成 | 首页、题库列表/详情、题目列表/详情、登录注册、用户中心、管理端、AI 陪练 |
+| 多级缓存 | 已完成 | Caffeine L1 + Redis L2、热点判热、空值占位、单飞回源、版本号失效 |
+| 搜索与同步 | 部分完成 | 代码已就绪；当前机器未启 ES/RabbitMQ，核心模式下搜索降级到数据库 |
+| 安全与风控 | 已完成 | Sentinel、IP 黑白名单、Sa-Token、BCrypt、AI 日配额 |
+| AI Agent / RAG / MCP | 部分完成 | 代码与配置已就绪；完整链路依赖真实模型/ES，目前主要验证了 AI 讲解 |
+| Docker 部署 | 部分完成 | compose 与 Dockerfile 已就绪；本机 Docker 未运行，整套编排未复验 |
+| CI / 测试 | 已配置 | GitHub Actions 已配置；不依赖中间件的单测可本地跑，完整集成测试需要四件套 |
+
+本次实际验证：`start-all.bat` 能拉起 `3000` / `8101`；首页显示 37 个题库、1654 道题；登录、注册、标题栏 logo 正常；墨师停靠、点击弹跳并打开 AI 面板；`/api/question/ai/explain` 返回 `provider=gemini`、`modelCode=qwen-plus`。
+
+## 待完成 / 优化
+
+1. **完整模式复验**：启动 Docker Desktop 后执行 `docker compose up -d mysql redis elasticsearch rabbitmq`（或 `start-all.bat -Full`），再跑 `FullSyncQuestionToEsTest` 把存量题目灌进 ES；当前核心模式没有 ES 搜索和 MQ 同步。
+2. **AI Key 管理**：现在从本机 CSV 读取，适合本地开发；部署时改成环境变量或密钥管理，禁止把 Key 写进仓库和镜像。
+3. **AI 讲解缓存隔离**：讲解缓存 TTL 为 6 小时；实测从 mock 切到真实模型后，已缓存的题目（如 questionId=1）仍返回 mock 结果。建议把 `provider` / `model` 纳入缓存 key，或在切换时清理旧缓存。
+4. **后端离线兜底**：前端 `layout.tsx` 的 `doInitLoginUser` 没有 `catch`，后端未启动时 Next dev 会弹 `Unhandled Runtime Error`；建议加 `try/catch` 并展示降级提示。
+5. **favicon 16px 细节**：带帽版在 16px 下细节偏小；如果觉得糊，可以只把 favicon 换回无帽版，标题栏继续用带帽版。
+6. **UI 自动化测试**：墨师交互、主题、logo 目前主要靠手测；可补 Playwright 用例覆盖停靠、弹跳、面板开关、登录页 logo。
+7. **生产部署**：HTTPS、同域 Nginx 反代 `/api`、Cookie SameSite、密钥与日志脱敏需要在真实域名下再走一遍。
+
 ### 项目三大阶段
 
 该项目业务场景主流、优化点和技术亮点多，为了帮大家循序渐进地学习，鱼皮将项目设计为 3 个阶段，通俗易懂：
@@ -56,6 +181,9 @@
 
 ## 快速启动
 
+> 当前这台机器没有启动 Docker Desktop，MySQL/Redis 是本机原生服务，ES/RabbitMQ 未启动。
+> 直接双击根目录 `start-all.bat` 会走核心模式；下面是从零拉起完整依赖的流程。
+
 ### 1）一键拉起依赖（MySQL + Redis + Elasticsearch + RabbitMQ）
 
 ```bash
@@ -63,7 +191,7 @@ docker compose up -d mysql redis elasticsearch rabbitmq
 docker compose ps    # 4 个依赖都变成 healthy 再继续
 ```
 
-MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和示例数据脚本，起来就是 20 个题库、77 道题。
+MySQL 首次启动会自动执行 `mianshiya-next-backend/sql/` 下的建表和示例数据脚本，起来就是 20 个题库、77 道题。当前本机库已有额外数据，首页显示 37 个题库 / 1654 道题，以实际为准。
 
 端口与应用配置（`mianshiya-next-backend/src/main/resources/application.yml`）保持一致：
 
@@ -88,15 +216,26 @@ cd mianshiya-next-backend
 
 接口文档 http://localhost:8101/api/doc.html
 
+当前机器没有 ES/RabbitMQ 时，手工启动需要切到核心模式：
+
+```powershell
+cd mianshiya-next-backend
+$env:SPRING_AUTOCONFIGURE_EXCLUDE="com.alibaba.cloud.sentinel.custom.SentinelAutoConfiguration,org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration"
+$env:SPRING_RABBITMQ_HOST="false"
+.\mvnw.cmd spring-boot:run
+```
+
+真实 AI 由一键脚本注入 `AI_PROVIDER=gemini`、`AI_MODEL=qwen-plus`、`AI_BASE_URL`、`GEMINI_API_KEY` 等变量；手工启动想接真实模型时，按「当前环境与一键启动」里的变量自行设置。
+
 ### 3）启动前端
 
 ```bash
 cd mianshiya-next-frontend
 npm install
-npm run dev
+npm run dev -- -p 3000
 ```
 
-默认 http://localhost:3000（端口被占用时 Next.js 会自动切到 3001，以启动日志为准）
+一键脚本固定使用 http://localhost:3000；手工执行 `npm run dev` 时端口被占用，Next.js 可能自动切到 3001，以启动日志为准。
 
 > **dev 模式下动态详情页可能整页 500（Jest worker / EPIPE）**：`/bank/[id]`、`/question/[id]` 这类动态段
 > 在 Next 14 的 dev 服务里会被 fork 一个 `getStaticPathsWorker` 子进程去算静态参数，子进程起不来时
@@ -444,6 +583,20 @@ Google 侧持续 429 / 503，脚本加了 4 次线性退避（10s/20s/30s）仍�
 
 ## 技术选型
 
+### 当前实际版本
+
+| 层 | 技术 | 版本 / 说明 |
+| --- | --- | --- |
+| 前端框架 | Next.js | 14.2.7（App Router） |
+| UI / 状态 | React 18、Ant Design 5.20、Pro Components 2.7、Redux Toolkit 2.2、Axios 1.7 |  |
+| 图表 / 编辑器 | ECharts 5.5、Bytemd |  |
+| 后端 | Spring Boot 2.7.2、Java 17、Maven Wrapper |  |
+| 数据层 | MySQL 8、MyBatis-Plus、Druid、Redis、Redisson、Caffeine |  |
+| 搜索 / 消息 | Elasticsearch 7.17.9（IK 中文分词）、RabbitMQ |  |
+| 安全 | Sentinel、Sa-Token、BCrypt、自实现布隆过滤器 |  |
+| AI | OpenAI 兼容 Chat Completions；当前 `qwen-plus`（阿里云百炼） |  |
+| 部署 / CI | Docker Compose、GitHub Actions |  |
+
 ### 后端
 
 - Java Spring Boot 框架 + Maven 多模块构建
@@ -482,6 +635,8 @@ Google 侧持续 429 / 503，脚本加了 4 次线性退避（10s/20s/30s）仍�
 - 富文本编辑器组件
 - ⭐️ 前端工程化：ESLint + Prettier + TypeScript
 - ⭐️ OpenAPI 前端代码生成
+- ⭐️ AI 陪练「墨师」：5 状态小水獭、靠边停靠、气泡、点击弹跳
+- ⭐️ 蓝白主题 + 带学士帽水獭品牌图标
 
 
 

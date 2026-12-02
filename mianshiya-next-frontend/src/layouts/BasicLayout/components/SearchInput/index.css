@@ -8,10 +8,10 @@
 .search-input .ant-input-affix-wrapper,
 .search-input .ant-input-group-addon .ant-btn {
   height: 36px;
-  border-color: #d9dbd6;
-  background: #f6f6f2;
+  border-color: #dbe4f5;
+  background: #f6f9ff;
   box-shadow: none;
 }
 
 .search-input .ant-input { font-size: 13px; background: transparent; }
-.search-input .ant-input-search-button { color: #69716b; }
+.search-input .ant-input-search-button { color: #61708f; }

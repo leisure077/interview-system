@@ -1,68 +1,190 @@
-/* 墨师形象状态动画。
- * 全部动画遵守 prefers-reduced-motion：用户系统关闭动效时静止。 */
+/* 小水獭「墨师」表情动画。
+ * 五个状态共用同一套坐标，只切换表情 / 道具；切换时角色不会跳动。
+ * 所有动画遵守 prefers-reduced-motion：系统关闭动效时全部静止。 */
 
 .moshi {
   display: block;
   overflow: visible;
+  transform-origin: center bottom;
 }
 
-.moshi .moshi-happy-eyes,
-.moshi .moshi-sparks {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
+/* ---------- 整体：呼吸 / 浮动 ---------- */
 
-/* idle：呼吸浮动 */
 .moshi-idle {
-  animation: moshi-breathe 3s ease-in-out infinite;
+  animation: moshi-float 3.8s ease-in-out infinite;
+}
+
+.moshi-thinking {
+  animation: moshi-float 2.8s ease-in-out infinite;
+}
+
+.moshi-speaking {
+  animation: moshi-float 2.2s ease-in-out infinite;
+}
+
+.moshi-sleeping {
+  animation: moshi-sleep-breathe 5.2s ease-in-out infinite;
+}
+
+.moshi-celebrate {
+  animation: moshi-cheer-bounce 1s ease-in-out infinite;
+}
+
+/* ---------- 眼睛：眨眼 ---------- */
+
+.moshi .moshi-eye {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 .moshi-idle .moshi-eye {
-  animation: moshi-blink 4s infinite;
+  animation: moshi-blink 4.6s infinite;
 }
 
-/* thinking：头顶弧线旋转（transform-origin 用 fill-box 中心，兼容现代浏览器） */
-.moshi-thinking .moshi-think-arc {
-  animation: moshi-spin 1.2s linear infinite;
-  transform-origin: 64px 24px;
-}
-
+/* 思考时眼睛被眼皮盖住，交给眼皮做缓慢眨动 */
 .moshi-thinking .moshi-eye {
-  transform: translateY(-2px);
-  transition: transform 0.3s ease;
+  animation: moshi-think-squint 2.6s ease-in-out infinite;
 }
 
-/* speaking：口型开合 */
-.moshi-speaking .moshi-mouth {
-  animation: moshi-talk 0.24s ease-in-out infinite alternate;
+.moshi-thinking .moshi-lids {
+  transform-box: fill-box;
+  transform-origin: center 30%;
+  animation: moshi-lid-breathe 2.6s ease-in-out infinite;
 }
 
-/* celebrate：眯眼 + 粒子，粒子只闪现一次后停留 */
-.moshi-celebrate .moshi-happy-eyes {
-  opacity: 1;
+/* ---------- 思考：问号气泡 + 托腮 ---------- */
+
+.moshi-think-bubble {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moshi-bubble-float 2.4s ease-in-out infinite;
 }
 
-.moshi-celebrate .moshi-mouth {
-  transform: translateY(2px);
+.moshi-paw-chin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moshi-chin-tap 2.4s ease-in-out infinite;
 }
 
-.moshi-celebrate .moshi-sparks {
-  opacity: 1;
-  animation: moshi-pop 0.5s ease-out 1;
+/* ---------- 输出：说话 + 书写 ---------- */
+
+.moshi-speaking .moshi-mouth-group {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moshi-talk 0.28s ease-in-out infinite alternate;
 }
 
-/* 悬浮球生成中：脉冲描边 */
-.moshi-float-pulse {
-  animation: moshi-pulse 1.6s ease-in-out infinite;
+.moshi-arm-write {
+  transform-box: fill-box;
+  transform-origin: 70% 70%;
+  animation: moshi-write 0.72s ease-in-out infinite;
 }
 
-@keyframes moshi-breathe {
+.moshi-brush {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.moshi-ink path {
+  stroke-dasharray: 150;
+  stroke-dashoffset: 150;
+  animation: moshi-ink-draw 1.6s linear infinite;
+}
+
+/* ---------- 星芒 / 爱心 ---------- */
+
+.moshi-sparkles {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moshi-sparkle 1.6s ease-in-out infinite;
+}
+
+.moshi-heart {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moshi-heart-beat 1.2s ease-in-out infinite;
+}
+
+/* ---------- 休眠：Zzz 逐颗上浮 ---------- */
+
+.moshi-z {
+  opacity: 0.75;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.moshi-z1 {
+  animation: moshi-zzz 2.8s ease-in-out infinite;
+}
+
+.moshi-z2 {
+  animation: moshi-zzz 2.8s ease-in-out 0.5s infinite;
+}
+
+.moshi-z3 {
+  animation: moshi-zzz 2.8s ease-in-out 1s infinite;
+}
+
+/* ---------- 小细节 ---------- */
+
+/* 鼠标悬停停靠形象时，耳朵轻轻抖一下 */
+.moshi-ear {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.moshi-dock-mascot:hover .moshi-ear-left {
+  animation: moshi-ear-wiggle-left 0.5s ease-in-out;
+}
+
+.moshi-dock-mascot:hover .moshi-ear-right {
+  animation: moshi-ear-wiggle-right 0.5s ease-in-out;
+}
+
+.moshi-tassel {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: moshi-tassel-swing 3.2s ease-in-out infinite;
+}
+
+.moshi-blush {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moshi-blush-pulse 3.4s ease-in-out infinite;
+}
+
+/* ---------- keyframes ---------- */
+
+@keyframes moshi-float {
   0%,
   100% {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-3px);
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes moshi-sleep-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(1px) scale(0.985);
+  }
+}
+
+@keyframes moshi-cheer-bounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-7px) scale(1.02);
+  }
+  60% {
+    transform: translateY(0) scale(0.995);
   }
 }
 
@@ -72,58 +194,192 @@
   100% {
     transform: scaleY(1);
   }
-  95% {
-    transform: scaleY(0.1);
+  95%,
+  97% {
+    transform: scaleY(0.08);
   }
 }
 
-@keyframes moshi-spin {
-  from {
-    transform: rotate(0deg);
+@keyframes moshi-think-squint {
+  0%,
+  100% {
+    transform: scaleY(1);
   }
-  to {
-    transform: rotate(360deg);
+  50% {
+    transform: scaleY(0.92);
+  }
+}
+
+@keyframes moshi-lid-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(1.5px);
+  }
+}
+
+@keyframes moshi-bubble-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(-6px) rotate(3deg);
+    opacity: 0.92;
+  }
+}
+
+@keyframes moshi-chin-tap {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-2deg);
   }
 }
 
 @keyframes moshi-talk {
   from {
-    ry: 3;
+    transform: scaleY(0.55);
   }
   to {
-    ry: 7;
+    transform: scaleY(1.05);
   }
 }
 
-@keyframes moshi-pop {
+@keyframes moshi-write {
+  0%,
+  100% {
+    transform: rotate(-1.5deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2deg) translateY(-2px);
+  }
+}
+
+@keyframes moshi-ink-draw {
   0% {
-    transform: scale(0.4);
+    stroke-dashoffset: 150;
+    opacity: 0.35;
   }
-  70% {
-    transform: scale(1.15);
+  45% {
+    stroke-dashoffset: 0;
+    opacity: 1;
   }
+  100% {
+    stroke-dashoffset: -150;
+    opacity: 0.2;
+  }
+}
+
+@keyframes moshi-sparkle {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.85;
+  }
+}
+
+@keyframes moshi-heart-beat {
+  0%,
   100% {
     transform: scale(1);
   }
+  35% {
+    transform: scale(1.1);
+  }
+  60% {
+    transform: scale(0.97);
+  }
 }
 
-@keyframes moshi-pulse {
+@keyframes moshi-zzz {
+  0% {
+    transform: translateY(6px) scale(0.8);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-14px) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes moshi-ear-wiggle-left {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(38, 54, 45, 0.35);
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-9deg);
+  }
+  70% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes moshi-ear-wiggle-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(9deg);
+  }
+  70% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes moshi-tassel-swing {
+  0%,
+  100% {
+    transform: rotate(0deg);
   }
   50% {
-    box-shadow: 0 0 0 12px rgba(38, 54, 45, 0);
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes moshi-blush-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.85;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .moshi-idle,
-  .moshi-idle .moshi-eye,
-  .moshi-thinking .moshi-think-arc,
-  .moshi-speaking .moshi-mouth,
-  .moshi-celebrate .moshi-sparks,
-  .moshi-float-pulse {
-    animation: none;
+  .moshi,
+  .moshi .moshi-eye,
+  .moshi-thinking .moshi-lids,
+  .moshi-think-bubble,
+  .moshi-paw-chin,
+  .moshi-speaking .moshi-mouth-group,
+  .moshi-arm-write,
+  .moshi-ink path,
+  .moshi-sparkles,
+  .moshi-heart,
+  .moshi-z,
+  .moshi-tassel,
+  .moshi-blush,
+  .moshi-ear {
+    animation: none !important;
+  }
+
+  .moshi-z {
+    opacity: 0.75;
   }
 }

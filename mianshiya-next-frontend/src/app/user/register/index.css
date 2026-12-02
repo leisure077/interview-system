@@ -1,5 +1,7 @@
 #userRegisterPage { display: grid; min-height: calc(100vh - 220px); place-items: center; }
-#userRegisterPage .ant-pro-form-login-container { width: min(420px, 100%); padding: 44px 40px; border: 1px solid #dedfd9; border-radius: 18px; background: #fafaf7; }
-#userRegisterPage .ant-pro-form-login-title { color: #171b18; font-size: 27px; font-weight: 560; letter-spacing: -0.03em; }
-#userRegisterPage .ant-input-affix-wrapper { border-color: #d9dbd6; background: #f5f5f0; box-shadow: none; }
+#userRegisterPage .ant-pro-form-login-container { width: min(420px, 100%); padding: 44px 40px; border: 1px solid #dfe7f6; border-radius: 18px; background: #ffffff; }
+.auth-brand-mark { display: inline-grid; width: 44px; height: 44px; place-items: center; border: 1px solid #dfe7f6; border-radius: 12px; background: #eef4ff; overflow: hidden; }
+.auth-brand-mark img { display: block; }
+#userRegisterPage .ant-pro-form-login-title { color: #17254d; font-size: 27px; font-weight: 560; letter-spacing: -0.03em; }
+#userRegisterPage .ant-input-affix-wrapper { border-color: #dbe4f5; background: #f5f8ff; box-shadow: none; }
 @media (max-width: 576px) { #userRegisterPage .ant-pro-form-login-container { padding: 34px 22px; } }

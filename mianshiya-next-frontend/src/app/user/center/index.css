@@ -4,14 +4,14 @@
 }
 
 #userCenterPage .ant-card {
-  border-color: #dedfd9;
+  border-color: #dfe7f6;
   border-radius: 14px;
-  background: #fafaf7;
+  background: #ffffff;
   box-shadow: none;
 }
 
-#userCenterPage .ant-card-head { border-bottom-color: #e2e3de; }
-#userCenterPage .ant-tabs-tab { color: #777e79; }
+#userCenterPage .ant-card-head { border-bottom-color: #e2e9f6; }
+#userCenterPage .ant-tabs-tab { color: #71829f; }
 #userCenterPage .ant-tabs-tab-active { font-weight: 600; }
 
 .profile-panel {

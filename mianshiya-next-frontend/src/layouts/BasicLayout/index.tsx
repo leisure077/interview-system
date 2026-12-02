@@ -35,6 +35,10 @@ export default function BasicLayout({ children }: Props) {
   const dispatch = useDispatch<AppDispatch>();
   const router = useRouter();
 
+  // 新宿主接管判断：任何 scene 开启 flag 时，隐藏旧 AiAssistant（避免双渲染 + 全局清除历史按钮）
+  const featureFlags = useSelector((state: RootState) => state.aiHost.featureFlags);
+  const anyHostActive = Object.values(featureFlags).some(Boolean);
+
   /**
    * 用户注销
    */
@@ -53,12 +57,14 @@ export default function BasicLayout({ children }: Props) {
     <ConfigProvider
       theme={{
         token: {
-          colorPrimary: "#26362d",
-          colorInfo: "#26362d",
-          colorText: "#171b18",
-          colorTextSecondary: "#6d746f",
-          colorBorder: "#dedfd9",
-          colorBgLayout: "#f5f5f0",
+          colorPrimary: "#2f6fe4",
+          colorInfo: "#2f6fe4",
+          colorLink: "#2b5fc7",
+          colorText: "#17254d",
+          colorTextSecondary: "#62739a",
+          colorBorder: "#dfe7f6",
+          colorBgLayout: "#f5f8ff",
+          colorBgContainer: "#ffffff",
           borderRadius: 10,
           borderRadiusLG: 14,
           fontFamily:
@@ -72,7 +78,7 @@ export default function BasicLayout({ children }: Props) {
         layout="top"
         logo={
           <span className="brand-mark" aria-label="面试刷题平台">
-            <img src="/assets/logo.png" alt="面试刷题平台" style={{ width: 32, height: 32 }} />
+            <img src="/assets/logo-otter-cap-64.png" alt="墨师 · 面试刷题平台" style={{ width: 32, height: 32 }} />
           </span>
         }
         location={{
@@ -130,7 +136,7 @@ export default function BasicLayout({ children }: Props) {
             <SearchInput key="search" />,
             <a
               key="github"
-              href="https://github.com/liyupi/mianshiya-next"
+              href="https://github.com/leisure077/interview-system"
               target="_blank"
             >
               <GithubOutlined key="GithubOutlined" />
@@ -163,8 +169,9 @@ export default function BasicLayout({ children }: Props) {
         >
           {children}
         </ProLayout>
-        {/* 墨师：全局 AI 导学助手（登录后常驻，可拖拽悬浮球 + 侧滑面板） */}
-        <AiAssistant />
+        {/* 墨师：旧版 AiAssistant（被新悬浮球宿主接管时隐藏，避免双渲染）
+            当所有 scene 的 feature flag 都关闭时才回退显示旧版 */}
+        {!anyHostActive && <AiAssistant />}
       </div>
     </ConfigProvider>
   );

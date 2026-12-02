@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Button, Drawer, message, Popconfirm, Space, Tag, Typography } from "antd";
 import {
-  ArrowRightOutlined,
   BookOutlined,
   BulbOutlined,
   ClearOutlined,
@@ -16,7 +15,7 @@ import {
 import MoShi, { MoShiMood } from "./MoShi";
 import Composer from "@/components/AiSolve/Composer";
 import MdViewer from "@/components/MdViewer";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { RootState } from "@/stores";
 import {
   AgentChatMessage,
@@ -32,14 +31,25 @@ import {
 } from "@/libs/agentStream";
 import "./assistant.css";
 
-/** 悬浮球初始位置（右下角） */
-const FLOAT_SIZE = 56;
-const EDGE = 24;
+/** 靠边停靠的小水獭尺寸 */
+const DOCK_SIZE = 118;
+/** 无操作多久后进入休眠（毫秒） */
+const SLEEP_AFTER = 30000;
+/** 点击后的弹跳时长，播完再打开面板，保证动画能被看到 */
+const BOUNCE_MS = 420;
+/** 被戳时的随机回应 */
+const POKE_LINES = [
+  "来啦来啦～",
+  "墨师在，随时开讲！",
+  "戳我一下，思路就来～",
+  "这道题交给我！",
+  "别戳啦，快告诉我哪儿不会～",
+];
 
 /**
  * 美化助手正文：mock / 工具降级场景下，原始回答里会混有
  * 「ERROR: 工具执行异常 …（堆栈）」这类内部噪音，糊在正文里很难看。
- * 统一折叠成一行友好的降级提示（markdown 引用块，渲染成绿色提示条）。
+ * 统一折叠成一行友好的降级提示（markdown 引用块，渲染成蓝色提示条）。
  */
 const sanitizeAssistantContent = (raw: string): string => {
   if (!raw) return "";
@@ -63,7 +73,7 @@ const QUICK_PROMPTS = [
 /**
  * 「墨师」全局 AI 导学助手：悬浮球 + 侧滑面板。
  *
- * - 悬浮球挂全局布局，登录后常驻；可拖拽，松手贴边，位置记忆到 localStorage
+ * - 小水獭挂全局布局，登录后常驻在右下角；点击弹跳后展开面板
  * - 面板复用后端 SOLVE 会话能力：题目页唤起自动绑定 questionId，其余页面为通用提问
  * - 形象状态机由 SSE 事件驱动：step→thinking、delta→speaking、done→idle、finish(答对)→celebrate
  * - 快捷指令条把「用户不知道怎么问」变成一键预设 prompt
@@ -71,12 +81,12 @@ const QUICK_PROMPTS = [
 const AiAssistant = () => {
   const loginUser = useSelector((state: RootState) => state.loginUser);
   const pathname = usePathname();
-  const dispatch = useDispatch();
-  const router = useRouter();
 
   const [open, setOpen] = useState(false);
-  const [inviteDismissed, setInviteDismissed] = useState(false);
-  const [floatPos, setFloatPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [bubbleDismissed, setBubbleDismissed] = useState(false);
+  const [sleeping, setSleeping] = useState(false);
+  const [bouncing, setBouncing] = useState(false);
+  const [pokeLine, setPokeLine] = useState<string | null>(null);
   const [mood, setMood] = useState<MoShiMood>("idle");
   const [sessionId, setSessionId] = useState<string>();
   const [messages, setMessages] = useState<AgentChatMessage[]>([]);
@@ -88,7 +98,7 @@ const AiAssistant = () => {
   const [ragHits, setRagHits] = useState<RagHitMeta[]>([]);
   const abortRef = useRef<AbortController>();
   const streamRef = useRef("");
-  const dragRef = useRef({ dragging: false, moved: false, startX: 0, startY: 0, originX: 0, originY: 0 });
+  const bounceTimerRef = useRef<number>();
   const listBottomRef = useRef<HTMLDivElement>(null);
 
   /** 从当前路由解析题目上下文：/question/[id] 与 /bank/[bankId]/question/[id] */
@@ -109,25 +119,29 @@ const AiAssistant = () => {
       .catch(() => {});
   }, [loginUser.id]);
 
-  /** 恢复悬浮球位置（默认右下角） */
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("moshi-float-pos");
-      if (saved) {
-        setFloatPos(JSON.parse(saved));
-      } else {
-        setFloatPos({ x: window.innerWidth - FLOAT_SIZE - EDGE, y: window.innerHeight - FLOAT_SIZE - EDGE - 100 });
-      }
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
   useEffect(() => {
     if (open) {
       refreshQuota();
     }
   }, [open, refreshQuota]);
+
+  /** 长时间无操作：让墨师靠边打盹；一旦有输出 / 打开面板立即唤醒 */
+  useEffect(() => {
+    if (open || sending || mood !== "idle") {
+      setSleeping(false);
+      return;
+    }
+    if (sleeping) return;
+    const timer = window.setTimeout(() => setSleeping(true), SLEEP_AFTER);
+    return () => window.clearTimeout(timer);
+  }, [open, sending, mood, sessionId, sleeping]);
+
+  /** 卸载时清掉未播完的弹跳定时器 */
+  useEffect(() => {
+    return () => {
+      if (bounceTimerRef.current) window.clearTimeout(bounceTimerRef.current);
+    };
+  }, []);
 
   /** 消息列表自动滚到底 */
   useEffect(() => {
@@ -136,6 +150,7 @@ const AiAssistant = () => {
 
   /** 打开面板：有会话则恢复（断线回放语义），无会话待首条消息时创建 */
   const openPanel = () => {
+    setSleeping(false);
     setOpen(true);
     if (sessionId) {
       getAgentSession(sessionId)
@@ -148,10 +163,28 @@ const AiAssistant = () => {
     }
   };
 
+  /** 点击小水獭：先弹跳 + 随机回应，动画播完再打开面板 */
+  const handleMascotActivate = () => {
+    if (open || bouncing) return;
+    setSleeping(false);
+    setBubbleDismissed(false);
+    setPokeLine(POKE_LINES[Math.floor(Math.random() * POKE_LINES.length)]);
+    setBouncing(true);
+    if (bounceTimerRef.current) window.clearTimeout(bounceTimerRef.current);
+    // 系统关闭动效时不再等待弹跳
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bounceTimerRef.current = window.setTimeout(() => {
+      setBouncing(false);
+      setPokeLine(null);
+      openPanel();
+    }, reduceMotion ? 0 : BOUNCE_MS);
+  };
+
   /** 确保会话存在：首条消息时创建，题目页自动绑定 questionId（见 doSend 内联实现） */
 
   const doSend = async (content: string) => {
     if (sending || !sessionId && !content.trim()) return;
+    setSleeping(false);
     setSending(true);
     setStreamingText("");
     setRagHits([]);
@@ -281,122 +314,72 @@ const AiAssistant = () => {
     }
   };
 
-  // 悬浮球拖拽（pointer 事件，兼容触屏）
-  const onFloatPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragRef.current = {
-      dragging: true,
-      moved: false,
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: floatPos.x,
-      originY: floatPos.y,
-    };
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-  };
-
-  const onFloatPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = dragRef.current;
-    if (!d.dragging) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
-    if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
-    if (d.moved) {
-      setFloatPos({
-        x: Math.min(Math.max(0, d.originX + dx), window.innerWidth - FLOAT_SIZE),
-        y: Math.min(Math.max(0, d.originY + dy), window.innerHeight - FLOAT_SIZE),
-      });
-    }
-  };
-
-  const onFloatPointerUp = () => {
-    const d = dragRef.current;
-    if (!d.dragging) return;
-    d.dragging = false;
-    if (d.moved) {
-      // 贴边：吸附到左/右边缘
-      const snapped = {
-        y: floatPos.y,
-        x:
-          floatPos.x + FLOAT_SIZE / 2 < window.innerWidth / 2
-            ? EDGE
-            : window.innerWidth - FLOAT_SIZE - EDGE,
-      };
-      setFloatPos(snapped);
-      try {
-        localStorage.setItem("moshi-float-pos", JSON.stringify(snapped));
-      } catch {
-        /* ignore */
-      }
-    } else {
-      openPanel();
-    }
-  };
-
   if (!loginUser.id) {
     return null;
   }
 
-  // 题目大全页已内置「墨师 · 题库推荐」面板，不再叠加解题悬浮窗
+  // 题目大全页已内置「墨师 · 题库推荐」面板，不再叠加悬浮形象
   if ((pathname ?? "").replace(/\/$/, "") === "/questions") {
     return null;
   }
 
-  // 非真题页：解题 AI 不展开，只留「开始做题」气泡，点击进入真题列表
-  if (!isQuestionPage) {
-    return (
-      <button
-        type="button"
-        className="moshi-cta"
-        onClick={() => router.push("/questions")}
-        title="去真题开始解题"
-      >
-        <span className="moshi-cta-avatar">
-          <MoShi mood="idle" size={38} />
-        </span>
-        <span className="moshi-cta-copy">
-          <span className="moshi-cta-title">开始做题</span>
-          <span className="moshi-cta-sub">让墨师陪你解题</span>
-        </span>
-        <ArrowRightOutlined className="moshi-cta-arrow" />
-      </button>
-    );
-  }
+  /** 面板关闭时长时间无操作 → 打盹；打开后永远醒着 */
+  const displayMood: MoShiMood = !open && sleeping ? "sleeping" : mood;
+
+  const bubbleText: Record<MoShiMood, string> = {
+    idle: isQuestionPage ? "同学，这道题卡在哪一步？我陪你拆开看。" : "有问题随时喊我，墨师在线陪练。",
+    thinking: "嗯……让我先把关键词圈出来。",
+    speaking: "来，先看这题的考点，我们一步步拆。",
+    sleeping: "（墨师打了个小盹儿……）",
+    celebrate: "漂亮！思路完全正确，继续保持～",
+  };
+  const bubbleMessage = pokeLine ?? bubbleText[displayMood];
 
   return (
     <>
-      {/* 题目页引导气泡：点击展开解题辅助 */}
-      {!open && !inviteDismissed && floatPos.x > 0 && (
-        <div
-          className="moshi-invite"
-          style={{ left: Math.max(8, floatPos.x - 190), top: floatPos.y + 6 }}
-          onClick={openPanel}
-        >
-          <span>卡住了？让墨师带你解题</span>
+      {/* 靠边停靠的小水獭 + 气泡提示 */}
+      {!open && (
+        <div className="moshi-dock" onMouseEnter={() => setSleeping(false)}>
+          {!bubbleDismissed && (
+            <div
+              className="moshi-dock-bubble"
+              role="button"
+              tabIndex={0}
+              onClick={handleMascotActivate}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  handleMascotActivate();
+                }
+              }}
+            >
+              <span className="moshi-dock-name">墨师</span>
+              <span className="moshi-dock-msg">{bubbleMessage}</span>
+              <button
+                type="button"
+                className="moshi-dock-close"
+                aria-label="关闭提示"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setBubbleDismissed(true);
+                }}
+              >
+                ×
+              </button>
+            </div>
+          )}
           <button
             type="button"
-            className="moshi-invite-close"
-            aria-label="关闭提示"
-            onClick={(e) => {
-              e.stopPropagation();
-              setInviteDismissed(true);
-            }}
+            className={`moshi-dock-mascot${sending ? " is-busy" : ""}${bouncing ? " is-bouncing" : ""}`}
+            onClick={handleMascotActivate}
+            title="墨师 · AI 陪练"
+            aria-label="墨师 · AI 陪练"
           >
-            ×
+            {bouncing && <span className="moshi-dock-ripple" aria-hidden />}
+            <MoShi mood={displayMood} size={DOCK_SIZE} />
           </button>
         </div>
       )}
-
-      {/* 悬浮球 */}
-      <div
-        className={`moshi-float${sending ? " moshi-float-pulse" : ""}`}
-        style={{ left: floatPos.x, top: floatPos.y, width: FLOAT_SIZE, height: FLOAT_SIZE }}
-        onPointerDown={onFloatPointerDown}
-        onPointerMove={onFloatPointerMove}
-        onPointerUp={onFloatPointerUp}
-        title="墨师 · AI 解题辅助"
-      >
-        <MoShi mood={sending ? "thinking" : mood} size={FLOAT_SIZE - 8} />
-      </div>
 
       {/* 侧滑面板 */}
       <Drawer

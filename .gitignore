@@ -192,3 +192,6 @@ frontend-run.err.log
 .logs/
 mianshiya-next-backend/cp.txt
 mianshiya-next-backend/args.txt
+
+### AI 助手工作区数据（记忆、会话日志，本地使用不入库）###
+.workbuddy/

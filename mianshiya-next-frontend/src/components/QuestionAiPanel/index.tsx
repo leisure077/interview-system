@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Card, Segmented, Space, Tag, Typography, message } from "antd";
-import { RobotOutlined } from "@ant-design/icons";
+import MoShi from "@/components/AiAssistant/MoShi";
 import Link from "next/link";
 import MessageList from "@/components/AiSolve/MessageList";
 import Composer from "@/components/AiSolve/Composer";
@@ -106,7 +106,7 @@ export default function QuestionAiPanel({ questionId }: Props) {
       style={{ marginTop: 16 }}
       title={
         <Space wrap>
-          <RobotOutlined style={{ color: "#1677ff" }} />
+          <MoShi mood="idle" size={24} />
           <span>AI 助手</span>
           <Segmented
             value={mode}

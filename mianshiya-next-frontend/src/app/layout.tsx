@@ -7,6 +7,8 @@ import store, { AppDispatch } from "@/stores";
 import { getLoginUserUsingGet } from "@/api/userController";
 import AccessLayout from "@/access/AccessLayout";
 import { setLoginUser } from "@/stores/loginUser";
+import AiHostLayout from "@/components/AiHostLayout";
+import "@/plugins"; // 触发插件注册（模块加载时执行一次）
 import "./globals.css";
 
 /**
@@ -60,6 +62,8 @@ export default function RootLayout({
             <InitLayout>
               <BasicLayout>
                 <AccessLayout>{children}</AccessLayout>
+                {/* AI 助手宿主：全局挂载，feature flag 默认全 false 时完全旁路 */}
+                <AiHostLayout />
               </BasicLayout>
             </InitLayout>
           </Provider>

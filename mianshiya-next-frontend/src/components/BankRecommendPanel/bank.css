@@ -1,7 +1,7 @@
 /* 题目大全右侧「墨师 · 题库推荐」面板 */
 
 .bank-panel {
-  border: 1px solid #e3e6e0;
+  border: 1px solid #e3eaf7;
   border-radius: 20px;
   background: linear-gradient(180deg, #fbfcf9 0%, #ffffff 42%);
   box-shadow: 0 10px 30px rgba(28, 42, 31, 0.06);
@@ -29,14 +29,14 @@
   align-items: center;
   justify-content: center;
   border-radius: 14px;
-  background: #eef4ee;
+  background: #eef3fc;
 }
 
 .bank-panel-name {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #171b18;
+  color: #17254d;
   font-size: 15px;
   font-weight: 650;
 }
@@ -46,15 +46,15 @@
   padding: 0 6px;
   border-radius: 999px;
   border-color: #d8e4d9;
-  background: #eaf3ec;
-  color: #2c5c3f;
+  background: #eaf1ff;
+  color: #2b4e9e;
   font-size: 10px;
   line-height: 16px;
 }
 
 .bank-panel-sub {
   margin-top: 2px;
-  color: #7b837c;
+  color: #71829f;
   font-size: 12px;
 }
 
@@ -63,13 +63,13 @@
   max-height: 52vh;
   overflow-y: auto;
   padding: 4px 2px;
-  border-top: 1px dashed #eceee9;
-  border-bottom: 1px dashed #eceee9;
+  border-top: 1px dashed #ecf1fa;
+  border-bottom: 1px dashed #ecf1fa;
 }
 
 .bank-panel-loading {
   padding: 28px 0;
-  color: #7b837c;
+  color: #71829f;
   font-size: 13px;
   text-align: center;
 }
@@ -81,12 +81,12 @@
 
 .bank-panel-login-icon {
   font-size: 28px;
-  color: #2c5c3f;
+  color: #2b4e9e;
 }
 
 .bank-panel-login-text {
   margin: 10px 0 14px;
-  color: #69716b;
+  color: #61708f;
   font-size: 13px;
   line-height: 1.7;
 }
@@ -99,7 +99,7 @@
 }
 
 .bank-cards-title {
-  color: #8a928b;
+  color: #8a9bb8;
   font-size: 11px;
   letter-spacing: 0.08em;
 }
@@ -123,7 +123,7 @@
   justify-content: center;
   border-radius: 10px;
   background: #e8f0ea;
-  color: #2c5c3f;
+  color: #2b4e9e;
 }
 
 .bank-card-copy {
@@ -132,7 +132,7 @@
 }
 
 .bank-card-title {
-  color: #1d231f;
+  color: #17254d;
   font-size: 13.5px;
   font-weight: 600;
   overflow: hidden;
@@ -142,7 +142,7 @@
 
 .bank-card-meta {
   margin-top: 2px;
-  color: #8a928b;
+  color: #8a9bb8;
   font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -160,7 +160,7 @@
   border: 1px solid #e0e5dd;
   border-radius: 999px;
   background: #f7f9f5;
-  color: #4a544c;
+  color: #52648a;
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -168,8 +168,8 @@
 
 .bank-quick-item:hover:not(:disabled) {
   border-color: #b9cbbe;
-  background: #eef4ee;
-  color: #22412e;
+  background: #eef3fc;
+  color: #1b3a6b;
 }
 
 .bank-quick-item:disabled {

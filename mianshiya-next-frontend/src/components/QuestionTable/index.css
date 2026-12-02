@@ -1,15 +1,15 @@
 .question-table {
   overflow: hidden;
-  border: 1px solid #dedfd9;
+  border: 1px solid #dfe7f6;
   border-radius: 16px;
-  background: #fafaf7;
+  background: #ffffff;
 }
 
 /* 自定义检索区：四个检索框 2×2 两排，标签与按钮同一排 */
 .question-filter {
   padding: 18px 22px;
   border-bottom: 1px solid #e1e2dd;
-  background: #f2f3ef;
+  background: #f1f6ff;
 }
 
 .question-filter-grid {
@@ -50,8 +50,8 @@
 .question-multi-select .ant-select-selection-item {
   border: 1px solid #d7e5da;
   border-radius: 999px;
-  background: #eaf3ec;
-  color: #2c5c3f;
+  background: #eaf1ff;
+  color: #2b4e9e;
   font-size: 12px;
 }
 
@@ -79,7 +79,7 @@
 }
 
 .question-filter-popup .ant-select-item-option-selected {
-  background: #2c5c3f;
+  background: #2b4e9e;
   color: #fff;
 }
 
@@ -121,15 +121,15 @@
 
 .question-table .ant-table-thead > tr > th {
   padding-block: 13px;
-  color: #6d746f;
+  color: #62739a;
   font-size: 12px;
   font-weight: 600;
-  background: #f6f6f2;
+  background: #f6f9ff;
 }
 
 .question-table .ant-table-tbody > tr > td {
   padding-block: 17px;
-  border-bottom-color: #e5e6e1;
+  border-bottom-color: #e5ebf7;
 }
 
 .question-table .ant-pagination {

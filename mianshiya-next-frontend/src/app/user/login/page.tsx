@@ -44,7 +44,7 @@ const UserLoginPage: React.FC = () => {
     <div id="userLoginPage">
       <LoginForm
         form={form}
-        logo={<span className="auth-brand-mark"><img src="/assets/logo.png" alt="面试刷题平台" style={{ width: 28, height: 28 }} /></span>}
+        logo={<span className="auth-brand-mark"><img src="/assets/logo-otter-cap-64.png" alt="墨师 · 面试刷题平台" style={{ width: 36, height: 36 }} /></span>}
         title="欢迎回来"
         subTitle="继续你的专业成长之旅"
         onFinish={doSubmit}

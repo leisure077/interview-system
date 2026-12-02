@@ -1,9 +1,9 @@
 #homePage {
-  --ink: #171b18;
-  --muted: #69716b;
-  --sage: #627568;
-  --sage-dark: #26362d;
-  --line: #dedfd9;
+  --ink: #17254d;
+  --muted: #61708f;
+  --sage: #4f7fd6;
+  --sage-dark: #2b4e9e;
+  --line: #dfe7f6;
   padding: 8px 0 36px;
 }
 
@@ -16,7 +16,7 @@
   padding: clamp(48px, 7vw, 84px);
   border: 1px solid var(--line);
   border-radius: 20px;
-  background: #fafaf7;
+  background: #ffffff;
 }
 
 .hero-tag {
@@ -26,9 +26,9 @@
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  border-color: #d7dcd7;
+  border-color: #dbe4f5;
   border-radius: 999px;
-  background: #f1f3ef;
+  background: #eef4ff;
 }
 
 #homePage .hero-title {
@@ -62,18 +62,18 @@
 
 #homePage .ant-btn-default {
   color: var(--ink);
-  border-color: #d6d8d2;
+  border-color: #d9e3f7;
   background: transparent;
 }
 
-.hero-proof { margin-top: 30px; color: #717873; font-size: 12px; }
+.hero-proof { margin-top: 30px; color: #6b7c9d; font-size: 12px; }
 .hero-proof .anticon { margin-right: 7px; color: var(--sage); }
 
 .hero-panel {
   overflow: hidden;
-  border: 1px solid #d9dcd6;
+  border: 1px solid #dfe7f6;
   border-radius: 16px;
-  background: #f2f3ef;
+  background: #f1f6ff;
   box-shadow: none;
 }
 
@@ -101,15 +101,15 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   margin: 28px 0 24px;
-  border-block: 1px solid #d9dcd6;
+  border-block: 1px solid #dfe7f6;
 }
 
 .hero-stat { padding: 20px 8px; text-align: center; }
-.hero-stat + .hero-stat { border-left: 1px solid #d9dcd6; }
+.hero-stat + .hero-stat { border-left: 1px solid #dfe7f6; }
 .hero-stat strong,
 .hero-stat span { display: block; }
 .hero-stat strong { color: var(--ink); font-size: 26px; font-weight: 560; }
-.hero-stat span { margin-top: 5px; color: #777e79; font-size: 11px; }
+.hero-stat span { margin-top: 5px; color: #71829f; font-size: 11px; }
 
 .panel-link {
   display: flex;

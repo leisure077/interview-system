@@ -3,9 +3,9 @@
 /* antd cssinjs 的 .ant-layout-sider{position:relative} 优先级相同且注入更晚，
    不加 ID 前缀时 sticky 会被顶掉、top:84px 反而把整张卡片向下偏移，必须用 ID 提权 */
 #bankQuestionPage .bank-toc-sider {
-  border: 1px solid #dedfd9;
+  border: 1px solid #dfe7f6;
   border-radius: 14px;
-  background: #fafaf7 !important;
+  background: #ffffff !important;
   position: sticky;
   top: 16px;
   align-self: flex-start;
@@ -68,9 +68,9 @@
   flex-wrap: wrap;
   margin-top: 16px;
   padding: 12px 16px;
-  border: 1px solid #dedfd9;
+  border: 1px solid #dfe7f6;
   border-radius: 14px;
-  background: #fafaf7;
+  background: #ffffff;
 }
 .question-nav .question-nav-progress {
   margin-inline-start: auto;
@@ -95,9 +95,9 @@
     display: block;
     flex: 0 0 100%;
     padding: 16px;
-    border: 1px solid #dedfd9;
+    border: 1px solid #dfe7f6;
     border-radius: 14px;
-    background: #fafaf7;
+    background: #ffffff;
   }
   #bankQuestionPage .bank-question-content.ant-layout-content { flex: 0 0 100%; }
 }
