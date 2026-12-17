@@ -38,13 +38,12 @@ class RabbitCallbackTest {
      * ReturnsCallback 触发场景：发到存在的 Exchange 但 routingKey 不匹配任何 queue。
      * mandatory=true + publisher-returns=true → Broker 异步返回给发布者 channel。
      * 验证方式：发消息 → 等 → 查应用日志里 "[MQ][Return]" ERROR 行（生产代码里 ReturnsCallback 会打 ERROR）。
-     * 这里我们用 RabbitTemplate 的 convertAndSend 返回值做间接佐证——它返回 false 时说明 Broker 认为路由失败。
+     * 注意 RabbitTemplate.convertAndSend 返回 void：路由失败没有同步返回值可断言，触发证据是生产代码注册的 ReturnsCallback 打出的日志。
      */
     @Test
     void returnsCallbackShouldFireWhenRouteMissing() throws InterruptedException {
         // question.sync.exchange 存在，但 "nonexistent.key" 没有 queue 绑定 → 路由失败
-        // convertAndSend 在 mandatory=true 时会等待 ReturnsCallback，返回值是 routed 结果
-        boolean routed = rabbitTemplate.convertAndSend(
+        rabbitTemplate.convertAndSend(
                 RabbitMqConfig.QUESTION_SYNC_EXCHANGE,
                 "nonexistent.key",
                 "test-payload-returns",
@@ -53,10 +52,9 @@ class RabbitCallbackTest {
         // 等 ReturnsCallback 异步触发 + 日志落盘
         Thread.sleep(CALLBACK_WAIT_MS);
 
-        // 注意：routed=false 不代表 ReturnsCallback 一定被调用——RabbitTemplate.convertAndSend 的 return
-        // 和 ReturnsCallback 是两条不同的链路。这里 routed=false 证明 Exchange 收到了但队列不匹配，
-        // ReturnsCallback 被触发由生产代码里的 mandatory=true + setReturnsCallback 保证（已手动验证过日志）。
-        log.info("[Test] returns routed={}  (RabbitTemplate.convertAndSend 返回值)", routed);
+        // ReturnsCallback 被触发由生产代码里的 mandatory=true + setReturnsCallback 保证（已手动验证过日志）；
+        // convertAndSend 本身返回 void，没有同步 routed 结果可断言。
+        log.info("[Test] returns 场景消息已发出，等待 ReturnsCallback 异步触发");
 
         // 无积压（Broker 直接丢弃没有 queue 绑定的消息，不会进任何 queue）
         long syncDepth = rabbitAdmin.getQueueInfo(RabbitMqConfig.QUESTION_SYNC_QUEUE).getMessageCount();
@@ -66,18 +64,16 @@ class RabbitCallbackTest {
     /**
      * ConfirmCallback(ACK) 触发场景：发到存在的 Exchange + 正确的 routingKey（绑定了 queue）。
      * Broker 收到消息 → 持久化到 durable queue → 回调 ACK。
-     * 验证方式：convertAndSend 正常返回 true → 消息确实被 Broker 接收持久化。
+     * 验证方式：convertAndSend 无异常发出 → 等待消费 → 队列清空证明消息确实被 Broker 接收并消费。
      */
     @Test
     void confirmCallbackAckShouldFireWhenBrokerAccepts() throws InterruptedException {
         String correlationId = "ack-test-" + System.currentTimeMillis();
-        boolean routed = rabbitTemplate.convertAndSend(
+        rabbitTemplate.convertAndSend(
                 RabbitMqConfig.QUESTION_SYNC_EXCHANGE,
                 RabbitMqConfig.QUESTION_SYNC_ROUTING_KEY,
                 "2",
                 new CorrelationData(correlationId));
-
-        Assertions.assertTrue(routed, "正确 routingKey 的消息必须被 Broker 路由到 queue");
 
         // 等消费者处理
         Thread.sleep(CALLBACK_WAIT_MS);
