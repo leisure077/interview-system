@@ -113,10 +113,15 @@ public class QuestionBankServiceImpl extends ServiceImpl<QuestionBankMapper, Que
         String picture = questionBankQueryRequest.getPicture();
 
         // todo 补充需要的查询条件
-        // 从多字段中搜索
+        // 从多字段中搜索：按空格拆词，任意一词在 title/description 中出现即命中
         if (StringUtils.isNotBlank(searchText)) {
-            // 需要拼接查询条件
-            queryWrapper.and(qw -> qw.like("title", searchText).or().like("description", searchText));
+            String[] tokens = searchText.trim().split("\\s+");
+            queryWrapper.and(qw -> {
+                qw.like("title", tokens[0]).or().like("description", tokens[0]);
+                for (int i = 1; i < tokens.length; i++) {
+                    qw.or().like("title", tokens[i]).or().like("description", tokens[i]);
+                }
+            });
         }
         // 模糊查询
         queryWrapper.like(StringUtils.isNotBlank(title), "title", title);

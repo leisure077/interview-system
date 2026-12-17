@@ -33,6 +33,14 @@ public class AiReply {
      */
     private List<ToolCall> toolCalls;
 
+    /**
+     * 最终答复的 5 维质量评分（null 表示未开启或打分失败）。
+     * <p>
+     * 纯规则打分零成本、不额外调模型；开关在 mianshiya.ai.agent.quality-score-enabled。
+     * 打分异常不会阻断主流程——catch 后直接留 null，生产可观测但不影响回答。
+     */
+    private QualityScore qualityScore;
+
     public AiReply() {
     }
 

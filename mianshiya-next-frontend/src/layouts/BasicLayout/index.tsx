@@ -40,14 +40,22 @@ export default function BasicLayout({ children }: Props) {
   const anyHostActive = Object.values(featureFlags).some(Boolean);
 
   /**
-   * 用户注销
+   * 用户注销：前端先清状态 + 立即跳转，后端登出异步在后台跑。
+   * 不再 await 后端 logout（只需清 Redis token，~7ms），
+   * 避免阻塞 router.push 导致感知延迟。
    */
   const userLogout = async () => {
     try {
-      await userLogoutUsingPost();
-      message.success("已退出登录");
+      // 1. 先清前端 Redux 登录态（UI 立即变"访客"）
       dispatch(setLoginUser(DEFAULT_USER));
+      // 2. 立即跳登录页（客户端路由跳转 ~200ms）
       router.push("/user/login");
+      // 3. 后台异步告诉后端登出（清 Sa-Token session），不阻塞 UI
+      void userLogoutUsingPost().catch(() => {
+        /* 后端可能因 session 已被后续页面清掉，忽略 */
+      });
+      // 4. toast 放在跳转前弹，让用户有明确反馈
+      message.success("已退出登录", 1);
     } catch (e) {
       message.error("操作失败，" + getErrorMessage(e));
     }

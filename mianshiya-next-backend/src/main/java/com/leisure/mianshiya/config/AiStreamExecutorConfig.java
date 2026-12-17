@@ -26,6 +26,7 @@ public class AiStreamExecutorConfig {
         executor.setQueueCapacity(64);
         executor.setThreadNamePrefix("ai-stream-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.setTaskDecorator(new MdcTaskDecorator()); // traceId 跨线程池透传
         executor.initialize();
         return executor;
     }

@@ -8,8 +8,11 @@ import com.leisure.mianshiya.model.dto.question.QuestionEsDTO;
 import com.leisure.mianshiya.model.entity.EsSyncWatermark;
 import com.leisure.mianshiya.model.entity.Question;
 import lombok.extern.slf4j.Slf4j;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,12 +24,18 @@ import java.util.stream.Collectors;
 
 /**
  * 题目 ES 同步的兜底通道：MQ 快通道丢消息、消费者进死信未处理时，由本任务按水位线补齐
- *
- * @TableName es_sync_watermark
+ * <p>
+ * 装配条件：
+ * - @ConditionalOnClass({RestHighLevelClient.class, ElasticsearchRestTemplate.class})：只要 ES 客户端在 classpath 就加载
+ * - @AutoConfigureAfter(ElasticsearchDataAutoConfiguration.class)：确保 ElasticsearchRestTemplate 和 QuestionEsDao 已创建
+ *   之前用 @ConditionalOnBean(QuestionEsDao.class)，但条件评估时 Bean 还没注册永远返回 false。
+ * <p>
+ * 水位线表 es_sync_watermark 由 Job 首次调度时懒创建。
  */
-// todo 取消注释开启任务
-//@Component
+@Component
 @Slf4j
+@ConditionalOnClass({RestHighLevelClient.class, org.springframework.data.elasticsearch.core.ElasticsearchRestTemplate.class})
+@org.springframework.boot.autoconfigure.AutoConfigureAfter(ElasticsearchDataAutoConfiguration.class)
 public class IncSyncQuestionToEs {
 
     @Resource

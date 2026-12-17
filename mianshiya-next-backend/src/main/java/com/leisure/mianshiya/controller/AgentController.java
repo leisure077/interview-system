@@ -23,6 +23,7 @@ import com.leisure.mianshiya.model.entity.User;
 import com.leisure.mianshiya.model.entity.Question;
 import com.leisure.mianshiya.service.QuestionService;
 import com.leisure.mianshiya.service.UserService;
+import com.leisure.mianshiya.config.TraceContext;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -168,7 +169,15 @@ public class AgentController {
         }
         AgentSession session = agentService.getOwnedSession(loginUser.getId(), id);
         checkFlow(loginUser.getId());
-        String traceId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        // traceId 优先复用 TraceIdFilter 注入 MDC 的值，保证 HTTP 入口 → SSE → Agent → 工具 → 数据库全链路串起来
+        // Filter 未生效是 bug（如直接 new 测试 Controller），fallback 生成但打 warn 让问题可观测
+        String mdcTraceId = TraceContext.current();
+        if (mdcTraceId == null) {
+            log.warn("TraceIdFilter 未生效，Controller 兜底生成 traceId — 请确认请求经过 Filter 链");
+            mdcTraceId = TraceContext.generate();
+            TraceContext.set(mdcTraceId);
+        }
+        final String traceId = mdcTraceId; // lambda 捕获需要 effectively final
         String clientMsgId = StringUtils.isBlank(request.getClientMsgId())
                 ? UUID.randomUUID().toString() : request.getClientMsgId();
 

@@ -124,6 +124,7 @@ public class GeminiAiProvider implements AiProvider {
                 .timeout(Duration.ofSeconds(config.getTimeoutSeconds()))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + config.getApiKey())
+                .header(com.leisure.mianshiya.config.TraceContext.HEADER, com.leisure.mianshiya.config.TraceContext.current())
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
         IOException lastIoError = null;

@@ -9,11 +9,12 @@ spring:
   devtools:
     restart:
       enabled: false
-  # ES / RabbitMQ 已通过 docker-compose 部署，自动装配恢复；若本机没起依赖可临时把下面两行加回来
+  # Docker Compose 已部署全套依赖（MySQL/Redis/ES/RabbitMQ/Nacos），自动装配全部恢复
+  # 若本机只起了 MySQL+Redis，可将下方三行取消注释以跳过 ES/RabbitMQ 自动装配
   autoconfigure:
-    exclude:
-      # Sentinel 核心在 Windows 沙箱下创建 .lck 日志锁文件 AccessDenied
-      - com.alibaba.cloud.sentinel.custom.SentinelAutoConfiguration
+    exclude: []
+    # ElasticsearchDataAutoConfiguration / ElasticsearchRepositoriesAutoConfiguration / ElasticsearchRestClientAutoConfiguration
+    # RabbitAutoConfiguration
   # 默认 dev 环境
   profiles:
     active: dev
@@ -24,10 +25,10 @@ spring:
   mvc:
     pathmatch:
       matching-strategy: ant_path_matcher
-  # Sentinel 流量治理
+  # Sentinel 流量治理（限流 + 熔断）
   cloud:
     sentinel:
-      enabled: false  # Windows 沙箱下 .lck 文件 AccessDenied，开发阶段先关闭
+      enabled: true   # 已启用：SentinelAutoConfiguration 不再 exclude；Windows .lck 权限已通过 System.setProperty 解决
       # 启动即向 Dashboard 注册，不必等第一个请求进来
       eager: true
       transport:
@@ -130,6 +131,10 @@ spring:
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:guest}
     password: ${RABBITMQ_PASSWORD:guest}
+    # 生产者三件套：Broker 确认 + 路由失败回退 + 消息持久化（队列 durable 已在 RabbitMqConfig 声明）
+    # 见 RabbitMqConfig#rabbitTemplate 的 ConfirmCallback / ReturnsCallback / BeforePublishPostProcessor
+    publisher-confirm-type: correlated        # ConfirmCallback 用 CorrelationData.getId() 关联业务消息
+    publisher-returns: true                  # 路由失败（队列不存在等）时触发 ReturnsCallback
     listener:
       simple:
         # 手动 ACK：业务处理成功才确认，失败进死信队列，由水位线任务兜底
@@ -219,6 +224,8 @@ mianshiya:
       summarize-after-turns: ${AI_AGENT_SUMMARIZE_AFTER_TURNS:12}
       summary-keep-turns: ${AI_AGENT_SUMMARY_KEEP_TURNS:6}
       summary-max-chars: ${AI_AGENT_SUMMARY_MAX_CHARS:600}
+      # 最终答复 5 维质量评分开关（规则打分零成本、不额外调模型）
+      quality-score-enabled: ${AI_AGENT_QUALITY_SCORE_ENABLED:true}
     # RAG 检索：复用 ES 7.17，BM25 + dense_vector 混合
     rag:
       index-name: ${AI_RAG_INDEX:question_chunk_v1}
@@ -427,3 +434,7 @@ knife4j:
         api-rule: package
         api-rule-resources:
           - com.leisure.mianshiya.controller
+
+# Micrometer + Prometheus 可观测性（暂撤：Springfox 2.10.5 与 Spring Boot 2.7 actuator 排序冲突）
+# 后续升级 Knife4j/Springfox 后再加回 spring-boot-starter-actuator + micrometer-registry-prometheus 依赖，
+# RabbitMqConfig 已预置 ObjectProvider<MeterRegistry> 安全保护，加回即自动启用 Counter。

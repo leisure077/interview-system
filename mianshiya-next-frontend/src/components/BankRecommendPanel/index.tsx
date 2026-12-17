@@ -88,12 +88,28 @@ function sanitizeBankText(text?: string) {
  * - 未登录显示登录引导；
  * - 工具返回的题库渲染成可点击卡片，一键进入 /bank/{id}。
  */
+/** 按用户隔离的 localStorage key：不同账号的会话互不污染 */
+const bankSessionKey = (userId: number | string) => `mianshiya.bank.session.${userId}`;
+
 export default function BankRecommendPanel() {
   const [loggedIn, setLoggedIn] = useState<boolean>();
-  const [sessionId, setSessionId] = useState("");
+  const [userId, setUserId] = useState<number | string | null>(null);
+  const [sessionId, setSessionIdState] = useState("");
   /** 已确认发出、等待会话接通后再发送的首条消息 */
   const [pendingText, setPendingText] = useState("");
   const [connecting, setConnecting] = useState(false);
+
+  /** 受控 setter：写 state 的同时同步写 localStorage（按 userId 隔离） */
+  const setSessionId = (id: string) => {
+    setSessionIdState(id);
+    if (id && userId) {
+      try {
+        localStorage.setItem(bankSessionKey(userId), id);
+      } catch {
+        /* 隐私模式/配额用尽：忽略 */
+      }
+    }
+  };
 
   const chat = useAgentChat(sessionId);
   const cards = useMemo(() => extractCards(chat.steps), [chat.steps]);
@@ -105,48 +121,70 @@ export default function BankRecommendPanel() {
     return pendingText ? [...cleaned, { role: "USER", content: pendingText }] : cleaned;
   }, [chat.messages, pendingText]);
 
-  // 只做一次轻量登录态判断，不建会话、不连模型
+  // 只做一次轻量登录态判断，拿到 userId 后才做持久化恢复
   useEffect(() => {
     let cancelled = false;
     getLoginUserUsingGet()
       .then((res) => {
-        if (!cancelled) {
-          setLoggedIn(Boolean(res?.data?.id));
-        }
+        if (cancelled) return;
+        const uid = res?.data?.id;
+        setLoggedIn(Boolean(uid));
+        if (uid) setUserId(uid);
       })
       .catch(() => {
-        if (!cancelled) {
-          setLoggedIn(false);
-        }
+        if (!cancelled) setLoggedIn(false);
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  // 登录态确认后：只有从历史页带入 ?session= 才续聊，其余情况一律开新对话
+  /**
+   * 会话恢复三级优先级：
+   * 1) URL ?session=xxx  — 从历史页带过来，最高优先级（允许跨用户显式指定）
+   * 2) localStorage 按用户隔离存的 sessionId — 处理"点卡片进题库再回来"的场景
+   * 3) 都没有 → 新对话（sessionId 保持空串）
+   */
   useEffect(() => {
-    if (loggedIn !== true) {
-      return;
-    }
+    if (loggedIn !== true || !userId) return;
     let cancelled = false;
-    const resumeId = new URLSearchParams(window.location.search).get("session");
-    if (!resumeId) {
-      return;
-    }
+    const urlId = new URLSearchParams(window.location.search).get("session");
+    const storedId = (() => {
+      try {
+        return localStorage.getItem(bankSessionKey(userId)) ?? "";
+      } catch {
+        return "";
+      }
+    })();
+    const resumeId = urlId || storedId;
+    if (!resumeId) return;
+
     getAgentSession(resumeId)
       .then((detail) => {
-        if (!cancelled && detail?.id && detail.type === "BANK") {
-          setSessionId(detail.id);
+        if (cancelled) return;
+        // 必须是 BANK 类型且属于当前用户
+        if (detail?.id && detail.type === "BANK") {
+          setSessionIdState(detail.id);
+          // 把 URL 带的 session 也同步落盘，后续跳转可恢复
+          if (urlId && userId) {
+            try {
+              localStorage.setItem(bankSessionKey(userId), detail.id);
+            } catch { /* ignore */ }
+          }
         }
       })
       .catch(() => {
-        /* 会话不存在/不属于当前用户：保持新对话 */
+        // URL/localStorage 里存的会话可能已被删除或换了用户 → 清掉脏记录
+        if (!cancelled && userId && !urlId) {
+          try {
+            localStorage.removeItem(bankSessionKey(userId));
+          } catch { /* ignore */ }
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [loggedIn]);
+  }, [loggedIn, userId]);
 
   // 会话接通（历史加载完成）后，把首条消息发出去
   useEffect(() => {

@@ -8,11 +8,16 @@ import com.leisure.mianshiya.mapper.QuestionMapper;
 import com.leisure.mianshiya.model.dto.question.QuestionEsDTO;
 import com.leisure.mianshiya.model.entity.Question;
 import lombok.extern.slf4j.Slf4j;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.elasticsearch.core.ElasticsearchRestTemplate;
 import org.springframework.data.elasticsearch.core.SearchHit;
@@ -24,6 +29,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,13 +40,19 @@ import java.util.stream.Collectors;
 
 /**
  * 三端对账：以 MySQL 为准，逐块比对 ES 索引和 Redis 题目详情缓存，把漂移的数据修回来
- *
+ * <p>
  * 快通道丢消息、消息进死信没人管、ES 整段停机、甚至 MySQL 回档，都会让派生存储和库不一致。
  * 水位线兜底任务只看"库里新产生的行"，看不见 ES/Redis 侧自己坏掉的状态，所以需要一层全量比对。
+ * <p>
+ * 装配条件：
+ * - @ConditionalOnClass：starter-amqp + ES RestHighLevelClient + ElasticsearchRestTemplate 都在 classpath
+ * - 两个 @AutoConfigureAfter(RabbitAutoConfiguration, ElasticsearchDataAutoConfiguration) 确保 Bean 先创建
+ *   之前用 @ConditionalOnBean({RabbitTemplate.class, ElasticsearchRestTemplate.class})，但条件评估时 Bean 还没注册永远返回 false。
  */
-// todo 取消注释开启任务
-//@Component
+@Component
 @Slf4j
+@ConditionalOnClass({RabbitTemplate.class, ConnectionFactory.class, RestHighLevelClient.class, ElasticsearchRestTemplate.class})
+@org.springframework.boot.autoconfigure.AutoConfigureAfter({RabbitAutoConfiguration.class, ElasticsearchDataAutoConfiguration.class})
 public class QuestionReconciliationJob {
 
     @Resource
@@ -157,10 +170,40 @@ public class QuestionReconciliationJob {
                 .collect(Collectors.toMap(QuestionEsDTO::getId, Function.identity(), (older, newer) -> older));
     }
 
+    /**
+     * 比对 MySQL 行和 ES 文档的版本是否一致。
+     * <p>
+     * 踩坑记录：不能直接用 {@code row.getUpdateTime().getTime() == doc.getUpdateTime().getTime()}！
+     * MySQL JDBC 返回的 {@link java.util.Date} 是本地时区（比如 Asia/Shanghai，UTC+8）的 epoch 毫秒，
+     * 但 ES 的 {@code @Field(pattern = "yyyy-MM-dd HH:mm:ss")} 反序列化时没有时区信息，
+     * Spring Data ES 的 Jackson 默认把字符串按 UTC0 解析，导致两条相同的时间字符串
+     * 在 getTime() 上差了整整 8 小时 = 28,800,000 毫秒。
+     * <p>
+     * 正确做法：都转 {@link LocalDateTime} 再比较——LocalDateTime 没有时区概念，
+     * 就是"日期+时间"的字面值，不受 JDBC 和 ES 两端时区配置的影响。
+     */
     private boolean sameVersion(Question row, QuestionEsDTO doc) {
-        return Objects.equals(row.getIsDelete(), doc.getIsDelete())
-                && row.getUpdateTime() != null && doc.getUpdateTime() != null
-                && row.getUpdateTime().getTime() == doc.getUpdateTime().getTime();
+        if (!Objects.equals(row.getIsDelete(), doc.getIsDelete())) {
+            return false;
+        }
+        LocalDateTime rowTime = toLocalDateTime(row.getUpdateTime());
+        LocalDateTime docTime = toLocalDateTime(doc.getUpdateTime());
+        if (rowTime == null || docTime == null) {
+            return rowTime == docTime;
+        }
+        if (!rowTime.equals(docTime)) {
+            // 差异打出来便于排查：时区差 / 精度差 / 真不同步
+            log.debug("[Reconcile] version mismatch questionId={} mysql={} es={}",
+                    row.getId(), rowTime, docTime);
+            return false;
+        }
+        return true;
+    }
+
+    private LocalDateTime toLocalDateTime(java.util.Date d) {
+        if (d == null) return null;
+        // Date → LocalDateTime 视为系统默认时区（MySQL JDBC 也是系统时区解析的）
+        return d.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
     }
 
     /**
@@ -178,7 +221,8 @@ public class QuestionReconciliationJob {
         stat.esRepaired++;
         log.info("reconciliation repair questionId {}, reason {}", questionId, reason);
         rabbitTemplate.convertAndSend(RabbitMqConfig.QUESTION_SYNC_EXCHANGE,
-                RabbitMqConfig.QUESTION_SYNC_ROUTING_KEY, questionId);
+                RabbitMqConfig.QUESTION_SYNC_ROUTING_KEY, questionId,
+                new CorrelationData("reconcile-questionId-" + questionId));
     }
 
     /**

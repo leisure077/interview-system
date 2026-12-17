@@ -71,6 +71,7 @@ public class RagRetrievalService {
         if (query == null || query.trim().isEmpty()) {
             return Collections.emptyList();
         }
+        long totalStart = System.nanoTime();
         String indexName = aiProperties.getRag().getIndexName();
         int topK = aiProperties.getRag().getTopK();
         boolean rerankActive = isRerankActive();
@@ -82,21 +83,39 @@ public class RagRetrievalService {
                 hash(query + "|" + excludeQuestionId + "|" + topK + "|" + rerankSignature));
         List<RagHit> cached = readCache(cacheKey);
         if (cached != null) {
+            log.debug("[RAG] cache hit, query.len={}, topK={}, rerank={}", query.length(), topK, rerankActive);
             return cached;
         }
         List<RagHit> result = new ArrayList<>();
         try {
+            long bm25Start = System.nanoTime();
             List<RagHit> bm25 = bm25Search(indexName, query);
+            bm25 = filterExcluded(bm25, excludeQuestionId);
+            long bm25Ms = (System.nanoTime() - bm25Start) / 1_000_000;
+
+            long vecStart = System.nanoTime();
             List<RagHit> vector = vectorSearch(indexName, query);
+            vector = filterExcluded(vector, excludeQuestionId);
+            long vecMs = (System.nanoTime() - vecStart) / 1_000_000;
+
             int fetchSize = rerankActive ? aiProperties.getRerank().getCandidateSize() : topK;
+            long rrfStart = System.nanoTime();
             result = rrfMerge(bm25, vector, fetchSize);
+            long rrfMs = (System.nanoTime() - rrfStart) / 1_000_000;
+
+            long rerankMs = 0;
             if (rerankActive && result.size() > 1) {
+                long rrStart = System.nanoTime();
                 result = rerankWithFallback(query, result, topK);
+                rerankMs = (System.nanoTime() - rrStart) / 1_000_000;
             }
             for (RagHit hit : result) {
                 hit.setCurrentQuestion(excludeQuestionId != null
                         && excludeQuestionId.equals(hit.getQuestionId()));
             }
+            long totalMs = (System.nanoTime() - totalStart) / 1_000_000;
+            log.info("[RAG] query.len={} rerank={} candidates={}→{} bm25={}ms vec={}ms rrf={}ms rerank={}ms total={}ms",
+                    query.length(), rerankActive, fetchSize, result.size(), bm25Ms, vecMs, rrfMs, rerankMs, totalMs);
         } catch (Exception e) {
             log.warn("RAG 检索失败，降级为空结果：{}", e.getMessage());
         }
@@ -144,6 +163,23 @@ public class RagRetrievalService {
             log.warn("rerank 精排失败，退回 RRF 排序：{}", e.getMessage());
             return candidates.size() > topK ? new ArrayList<>(candidates.subList(0, topK)) : candidates;
         }
+    }
+
+    /**
+     * 从检索结果里排除指定 questionId 的所有 chunks。
+     * 之前只做 currentQuestion 标记不做过滤，导致题目自己霸榜 topK。
+     */
+    private List<RagHit> filterExcluded(List<RagHit> hits, Long excludeQuestionId) {
+        if (excludeQuestionId == null || hits == null || hits.isEmpty()) {
+            return hits;
+        }
+        List<RagHit> out = new ArrayList<>(hits.size());
+        for (RagHit hit : hits) {
+            if (hit.getQuestionId() == null || !excludeQuestionId.equals(hit.getQuestionId())) {
+                out.add(hit);
+            }
+        }
+        return out;
     }
 
     public List<RagHit> bm25Search(String indexName, String query) throws Exception {

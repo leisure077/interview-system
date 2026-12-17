@@ -22,31 +22,104 @@ interface Props {
  * 对话消息气泡：用户右侧、助手左侧，助手内容用 MdViewer 渲染 Markdown。
  * 助手头像统一用站内「墨师」形象，等待首个 token 时显示带角色语气的短句，而不是生硬的「生成中」。
  * TOOL 消息不直接展示（工具调用走时间线），避免把工具原始输出糊到用户脸上。
+ *
+ * 滚动锚定机制（核心）：
+ * 1. 自动跟随只在 stickRef=true 时执行；
+ * 2. 用户向上滚轮 → stickRef=false，自动跟随立即解绑；
+ * 3. 用户回到底部 ≤ 80px → 防抖 100ms 二次确认后恢复 stickRef=true；
+ * 4. 程序滚动前打 programmaticScrollRef 标记，120ms 内忽略 scroll 事件的 gap 判定；
+ * 5. 新发送（sending=true 边沿）强制 stickRef=true 并立即滚到底。
  */
 const MessageList = ({ messages, streamingText, sending, emptyText, thinkingText }: Props) => {
   const listRef = useRef<HTMLDivElement>(null);
-  /** 是否吸附在底部：用户手动上滚查看历史后置 false，滚回底部自动恢复 */
+  /** 是否吸附底部：用户上滚后置 false，回底后恢复 */
   const stickRef = useRef(true);
+  /** 程序滚动标记：抑制 120ms 内的 gap 判定，避免自己滚自己误触发 */
+  const programmaticScrollRef = useRef(false);
+  /** sending 状态的 previous 值，用于捕捉"开始发送"的边沿 */
+  const prevSendingRef = useRef(false);
+  /** 防抖恢复定时器 */
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 新消息 / 流式输出时仅在「原本就在底部」才跟随，避免和用户向上滚动抢控制权
-  useEffect(() => {
-    if (!stickRef.current) {
-      return;
-    }
-    const node = listRef.current;
-    if (!node) {
-      return;
-    }
-    let parent = node.parentElement;
+  /** 从 listRef 向上找真正的滚动容器（overflowY: auto/scroll） */
+  const getScrollContainer = () => {
+    const el = listRef.current;
+    if (!el) return null;
+    let parent = el.parentElement;
     while (parent) {
       const { overflowY } = window.getComputedStyle(parent);
       if (overflowY === "auto" || overflowY === "scroll") {
-        parent.scrollTop = parent.scrollHeight;
-        return;
+        return parent;
       }
       parent = parent.parentElement;
     }
+    return null;
+  };
+
+  /** 计算距底部距离 */
+  const gapToBottom = (container: HTMLElement) =>
+    container.scrollHeight - container.scrollTop - container.clientHeight;
+
+  /** 程序滚到底部（带标记，抑制误判） */
+  const scrollToBottomProgrammatic = () => {
+    const container = getScrollContainer();
+    if (!container) return;
+    programmaticScrollRef.current = true;
+    container.scrollTop = container.scrollHeight;
+    setTimeout(() => {
+      programmaticScrollRef.current = false;
+    }, 120);
+  };
+
+  // ------ 滚动容器监听挂载 ------
+  useEffect(() => {
+    const container = getScrollContainer();
+    if (!container) return;
+
+    const handleScroll = () => {
+      if (programmaticScrollRef.current) return;
+
+      const gap = gapToBottom(container);
+      if (gap > 80) {
+        stickRef.current = false;
+        if (restoreTimerRef.current) {
+          clearTimeout(restoreTimerRef.current);
+          restoreTimerRef.current = null;
+        }
+      } else {
+        if (restoreTimerRef.current) return;
+        restoreTimerRef.current = setTimeout(() => {
+          const g = gapToBottom(container);
+          if (g < 80) {
+            stickRef.current = true;
+          }
+          restoreTimerRef.current = null;
+        }, 100);
+      }
+    };
+
+    container.addEventListener("scroll", handleScroll, { passive: true });
+    return () => container.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  // ------ 内容变更时：只在 stickRef=true 才跟随 ------
+  useEffect(() => {
+    if (!stickRef.current) return;
+    scrollToBottomProgrammatic();
   }, [messages, streamingText, sending]);
+
+  // ------ 发送边沿：强制进入跟随模式 ------
+  useEffect(() => {
+    if (sending && !prevSendingRef.current) {
+      stickRef.current = true;
+      if (restoreTimerRef.current) {
+        clearTimeout(restoreTimerRef.current);
+        restoreTimerRef.current = null;
+      }
+      requestAnimationFrame(() => scrollToBottomProgrammatic());
+    }
+    prevSendingRef.current = sending;
+  }, [sending]);
 
   // 空内容的助手消息（模型只请求了工具、尚未出字的那一轮）不渲染，避免对话里出现空气泡
   const visible = messages.filter((m) => {
@@ -62,25 +135,7 @@ const MessageList = ({ messages, streamingText, sending, emptyText, thinkingText
     return <Empty description={emptyText ?? "发条消息开始对话吧"} />;
   }
   return (
-    <div
-      className="ai-chat-list"
-      ref={listRef}
-      onScroll={() => {
-        const node = listRef.current;
-        if (!node) {
-          return;
-        }
-        let parent = node.parentElement;
-        while (parent) {
-          const { overflowY } = window.getComputedStyle(parent);
-          if (overflowY === "auto" || overflowY === "scroll") {
-            stickRef.current = parent.scrollHeight - parent.scrollTop - parent.clientHeight < 80;
-            return;
-          }
-          parent = parent.parentElement;
-        }
-      }}
-    >
+    <div className="ai-chat-list" ref={listRef}>
       {visible.map((message, index) => {
         const isUser = message.role === "USER";
         return (

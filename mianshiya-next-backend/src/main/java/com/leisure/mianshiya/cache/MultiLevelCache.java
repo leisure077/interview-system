@@ -69,6 +69,16 @@ public class MultiLevelCache {
 
     private RTopic evictTopic;
 
+    /**
+     * 热点 key 提升广播频道：本实例首次判热后 publish，其它实例订阅后从 L2 预热到自己的 L1
+     */
+    private RTopic hotPromoteTopic;
+
+    /**
+     * 记录本实例已经广播过的热点 key（同窗口内只发一次 publish，避免广播风暴）
+     */
+    private Cache<String, Boolean> broadcastedHotKeys;
+
     private final LongAdder l1Hit = new LongAdder();
     private final LongAdder l2Hit = new LongAdder();
     private final LongAdder nullHit = new LongAdder();
@@ -92,6 +102,21 @@ public class MultiLevelCache {
                 .build();
         evictTopic = redissonClient.getTopic(RedisConstant.CACHE_L1_EVICT_TOPIC, StringCodec.INSTANCE);
         evictTopic.addListener(String.class, (channel, key) -> l1Cache.invalidate(key));
+
+        // === 跨实例热点协同 ===
+        // 本实例 publish 热点 key，其它实例订阅后从 L2 预热到自己的 L1
+        hotPromoteTopic = redissonClient.getTopic(RedisConstant.CACHE_L1_HOT_PROMOTE_TOPIC, StringCodec.INSTANCE);
+        hotPromoteTopic.addListener(String.class, (channel, key) -> {
+            String json = l2Bucket(key).get();
+            if (json != null && !NULL_MARKER.equals(json)) {
+                l1Cache.put(key, json);
+                log.debug("[HotPromote] 本地预热 key={}", key);
+            }
+        });
+        broadcastedHotKeys = Caffeine.newBuilder()
+                .maximumSize(properties.getL1MaxSize())
+                .expireAfterWrite(Duration.ofSeconds(properties.getHotWindowSeconds()))
+                .build();
     }
 
     /**
@@ -110,6 +135,16 @@ public class MultiLevelCache {
         }
         if (localValue != null) {
             l1Hit.increment();
+            // 跨实例热点协同时，Pub/Sub 监听器从 L2 读的是 JSON 字符串塞到了 L1。
+            // 这里兼容两种形态：强类型对象（正常写入）或 JSON 字符串（跨实例预热写入）
+            if (localValue instanceof String) {
+                T deserialized = deserialize(key, (String) localValue, type);
+                if (deserialized != null) {
+                    // 反序列化成功后把强类型对象替换回来，后续访问就走正路了
+                    l1Cache.put(key, deserialized);
+                }
+                return deserialized;
+            }
             return type.cast(localValue);
         }
         markAccess(key);
@@ -156,13 +191,20 @@ public class MultiLevelCache {
      * 只统计本进程内的访问频次来判热。
      * <p>
      * 没有用京东 hotkey：它要额外部署 etcd + worker 两个组件才能把判定结果推给客户端，
-     * 代价远大于单机判定省下的那点精度。多实例各自判热的结果是每台机器各自缓存最热的那批 key，
-     * 对本项目的读放大已经够用。
+     * 代价远大于单机判定省下的那点精度。多实例之间通过 Redis Pub/Sub 广播热点 key，
+     * 其它实例据此从 L2 预热到本地 L1，形成跨实例热点协同。
+     * 这比部署重型 Worker 集群 + Etcd 的方案 ROI 高得多，对当前业务体量（面试题平台 QPS 千级以内）够用。
      */
     private void markAccess(String key) {
         AtomicInteger counter = accessCounter.get(key, k -> new AtomicInteger());
         if (counter.incrementAndGet() >= properties.getHotThreshold()) {
             hotKeys.put(key, Boolean.TRUE);
+            // 首次判热时广播，同窗口内同一 key 只发一次（broadcastedHotKeys 去重）
+            if (broadcastedHotKeys.getIfPresent(key) == null) {
+                broadcastedHotKeys.put(key, Boolean.TRUE);
+                hotPromoteTopic.publish(key);
+                log.debug("[HotPromote] 判热广播 key={}", key);
+            }
         }
     }
 

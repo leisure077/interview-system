@@ -18,6 +18,24 @@ import {
   QuestionCardData,
 } from "@/libs/agentStream";
 import { AiScene } from "@/stores/aiHost";
+import store from "@/stores";
+
+/** localStorage 前缀：mianshiya 下按 userId + contextKey 隔离 */
+const STORAGE_PREFIX = "msy.ai.session.";
+
+function storageKey(userId: number | string | null | undefined, contextKey: string) {
+  const uid = userId ?? "anon";
+  return `${STORAGE_PREFIX}${uid}:${contextKey}`;
+}
+
+function getCurrentUserId(): number | string | null {
+  try {
+    const id = store.getState()?.loginUser?.id;
+    return id ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ContextSnapshot {
   scene: AiScene;
@@ -111,7 +129,40 @@ class SessionManagerImpl {
       return existing;
     }
 
+    // ── 持久化恢复优先：localStorage 里有 sessionId → 从后端拉历史 ──
+    const storedId = this.readStoredSessionId(key);
+    if (storedId) {
+      try {
+        const detail = await getAgentSession(storedId);
+        // 必须是匹配的类型，防止不同 scene 的旧会话串台
+        const expectedType = sceneToAgentType(snapshot.scene);
+        if (detail?.id && (detail as any).type === expectedType) {
+          const restored: SessionState = {
+            sessionId: detail.id,
+            snapshot,
+            messages: detail.messages ?? [],
+            steps: detail.steps ?? [],
+            streamingText: "",
+            sending: false,
+            ragHits: [],
+            abortController: null,
+            pendingRagHits: [],
+            pendingCards: [],
+          };
+          this.sessions.set(key, restored);
+          this.activeKey = key;
+          this.emit(key);
+          return restored;
+        }
+      } catch {
+        // 会话可能已被删 → 清掉脏记录
+        this.clearStoredSessionId(key);
+      }
+    }
+
+    // ── 兜底：新建会话 ──
     const { id: sessionId } = await this.createSessionByScene(snapshot);
+    this.writeStoredSessionId(key, sessionId);
     const newState: SessionState = {
       sessionId,
       snapshot,
@@ -128,6 +179,35 @@ class SessionManagerImpl {
     this.activeKey = key;
     this.emit(key);
     return newState;
+  }
+
+  /** 从 localStorage 读 sessionId（按当前用户隔离） */
+  private readStoredSessionId(contextKey: string): string | null {
+    try {
+      const uid = getCurrentUserId();
+      if (!uid) return null;
+      return window.localStorage.getItem(storageKey(uid, contextKey)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** sessionId 写 localStorage */
+  private writeStoredSessionId(contextKey: string, sessionId: string) {
+    try {
+      const uid = getCurrentUserId();
+      if (!uid) return;
+      window.localStorage.setItem(storageKey(uid, contextKey), sessionId);
+    } catch { /* 隐私模式/配额 */ }
+  }
+
+  /** 清 localStorage（会话被删/串台） */
+  private clearStoredSessionId(contextKey: string) {
+    try {
+      const uid = getCurrentUserId();
+      if (!uid) return;
+      window.localStorage.removeItem(storageKey(uid, contextKey));
+    } catch { /* ignore */ }
   }
 
   private async createSessionByScene(snapshot: ContextSnapshot): Promise<{ id: string }> {
@@ -151,8 +231,10 @@ class SessionManagerImpl {
     if (oldState?.abortController) {
       oldState.abortController.abort();
     }
-    // ★ 关键修正：必须先 delete，否则 getOrCreate 命中旧会话直接返回，"新建对话"无效
+    // 必须先 delete，否则 getOrCreate 命中旧会话直接返回，"新建对话"无效
     this.sessions.delete(key);
+    // 同步清 localStorage 旧 key，防止 getOrCreate 又从持久化层把旧 sessionId 捞回来
+    this.clearStoredSessionId(key);
     return this.getOrCreate(snapshot);
   }
 
@@ -356,6 +438,7 @@ class SessionManagerImpl {
     });
     if (foundKey !== null) {
       this.sessions.delete(foundKey);
+      this.clearStoredSessionId(foundKey);
       this.emit(foundKey);
     }
   }

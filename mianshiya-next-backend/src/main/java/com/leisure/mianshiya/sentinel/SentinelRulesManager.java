@@ -35,9 +35,30 @@ public class SentinelRulesManager {
      */
     private final File ruleDir = new File(System.getProperty("user.dir"), "sentinel");
 
+    /**
+     * Sentinel 规则热加载初始化 + Windows 权限修复。
+     * <p>
+     * 1. System.setProperty("csp.sentinel.log.dir", ...) 必须在任何 Sentinel 核心类被加载之前执行——
+     *    Sentinel 内部的 LogWriter 在类加载时就会创建 .lck 锁文件，一旦目录已初始化再改属性就晚了。
+     *    这里作为 @PostConstruct 执行，Spring 上下文初始化阶段触发，此时类加载顺序可控。
+     * 2. seedRuleFiles / listenRules 失败都只影响规则热生效，不阻断主业务启动。
+     */
     @PostConstruct
     public void initRules() {
         try {
+            // --- 先解决 Windows 沙箱 .lck 权限问题 ---
+            String sentinelLogDir = System.getProperty("csp.sentinel.log.dir");
+            if (sentinelLogDir == null || sentinelLogDir.isEmpty()) {
+                // 把 Sentinel 日志目录从默认的 ~/.logs/csp/ 重定向到项目内，避免沙箱拦截
+                String projectLogDir = new File(System.getProperty("user.dir"), "logs" + File.separator + "sentinel").getAbsolutePath();
+                FileUtil.mkdir(projectLogDir);
+                System.setProperty("csp.sentinel.log.dir", projectLogDir);
+                log.info("[Sentinel] 日志目录重定向到: {}", projectLogDir);
+            }
+            // 有些版本还需要这个属性控制日志输出
+            System.setProperty("csp.sentinel.log.output.dir",
+                    System.getProperty("csp.sentinel.log.dir"));
+
             seedRuleFiles();
             listenRules();
             log.info("[Sentinel] 规则热加载初始化完成");

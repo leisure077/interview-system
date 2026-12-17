@@ -92,6 +92,16 @@ public interface RedisConstant {
     String CACHE_L1_EVICT_TOPIC = "cache:l1:evict";
 
     /**
+     * 热点 Key 提升广播频道：某实例首次判定 key 为热点时广播，
+     * 其它实例据此从 L2 预热到自己的 L1，实现跨实例热点协同。
+     * <p>
+     * 用 Redis Pub/Sub 而非京东 HotKey Worker + Etcd 架构：对当前业务体量（面试题平台，QPS 千级以内）
+     * 零额外组件、代码量仅几十行、消息体只有 key 字符串，ROI 远高于引入重型中间件。
+     * 如果未来 QPS 膨胀到万级以上，再考虑升级到成熟 HotKey 方案。
+     */
+    String CACHE_L1_HOT_PROMOTE_TOPIC = "cache:l1:hot:promote";
+
+    /**
      * Agent 会话停止标记前缀（TTL 60s，Loop 每步检查）
      */
     String AI_STOP_REDIS_KEY_PREFIX = "ai:stop";

@@ -60,6 +60,10 @@ public class AgentLoop {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ContextSummarizer contextSummarizer;
 
+    /** 答案 5 维质量评分器；单测可不装配（AiProperties 开关关时跳过） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.leisure.mianshiya.ai.QualityScorer qualityScorer;
+
     public AgentLoop(AiProvider aiProvider, ToolRegistry toolRegistry, AgentSessionStore sessionStore) {
         this(aiProvider, toolRegistry, sessionStore, new AgentPromptFactory());
     }
@@ -138,6 +142,17 @@ public class AgentLoop {
                                      AgentEventListener listener) {
         // 出口守卫：落库、步骤、流式都用守卫后的内容，系统提示哨兵串不外泄
         reply.setContent(PromptFence.guardOutput(reply.getContent()));
+        // 5 维质量评分：开关 + 打分器装配 + 非空内容，三个条件都满足才打
+        try {
+            if (aiProperties != null && aiProperties.getAgent().isQualityScoreEnabled()
+                    && qualityScorer != null && StrUtil.isNotBlank(reply.getContent())) {
+                String userQuery = extractLastUserQuery(session);
+                reply.setQualityScore(qualityScorer.score(userQuery, reply.getContent()));
+            }
+        } catch (Exception e) {
+            // 打分失败绝对不能阻断回答：catch 后 qualityScore 保持 null，主流程继续
+            log.warn("质量评分失败，跳过打分：{}", e.getMessage());
+        }
         session.addMessage(ChatMessage.builder()
                 .role(ChatRole.ASSISTANT)
                 .content(reply.getContent())
@@ -281,6 +296,18 @@ public class AgentLoop {
             log.warn("工具 {} 执行异常", call.getName(), e);
             return ToolResult.fail("工具执行异常：" + e.getMessage());
         }
+    }
+
+    /** 取会话里最后一条 user 消息（用户原始 query，用于质量评分的 relevance 维度） */
+    private String extractLastUserQuery(AgentSession session) {
+        List<ChatMessage> messages = session.snapshotMessages();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            ChatMessage m = messages.get(i);
+            if (m.getRole() == ChatRole.USER) {
+                return m.getContent();
+            }
+        }
+        return null;
     }
 
     private Map<String, Object> parseArgs(String arguments) {

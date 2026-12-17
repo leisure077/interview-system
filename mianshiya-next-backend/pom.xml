@@ -85,6 +85,19 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-amqp</artifactId>
         </dependency>
+        <!-- Actuator + Prometheus 已暂撤：Springfox 2.10.5 与 Spring Boot 2.7 actuator 的 WebMvcEndpointHandlerMapping
+             排序冲突导致 Application start 失败。后续升级 Knife4j/Springfox 后再加回。代码已预置 ObjectProvider<MeterRegistry>
+             安全保护，加回依赖即自动启用 Micrometer Counter，零代码改动。 -->
+        <!--
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+        -->
         <!-- https://mvnrepository.com/artifact/com.github.binarywang/wx-java-mp-spring-boot-starter -->
         <dependency>
             <groupId>com.github.binarywang</groupId>

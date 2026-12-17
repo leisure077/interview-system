@@ -74,6 +74,7 @@ public class BailianEmbeddingProvider implements EmbeddingProvider {
                 .timeout(Duration.ofSeconds(config.getTimeoutSeconds()))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + config.getApiKey())
+                .header(com.leisure.mianshiya.config.TraceContext.HEADER, com.leisure.mianshiya.config.TraceContext.current())
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
                 .build();
         HttpResponse<String> response;

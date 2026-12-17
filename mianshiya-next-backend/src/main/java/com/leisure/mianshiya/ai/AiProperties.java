@@ -102,6 +102,12 @@ public class AiProperties {
          * 保留最近多少轮对话
          */
         private int maxHistoryTurns = 6;
+
+        /**
+         * 最终答复的 5 维质量评分开关。关闭时 AiReply.qualityScore 永远为 null。
+         * 纯规则打分零成本、不额外调模型；开启后对每个最终答复同步打分，单测/调试默认开。
+         */
+        private boolean qualityScoreEnabled = true;
     }
 
     @Data

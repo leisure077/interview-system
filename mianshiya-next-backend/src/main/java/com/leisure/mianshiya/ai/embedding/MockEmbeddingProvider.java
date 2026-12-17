@@ -53,8 +53,10 @@ public class MockEmbeddingProvider implements EmbeddingProvider {
 
     @Override
     public int dims() {
-        return aiProperties == null || aiProperties.getRag() == null
-                ? 768 : aiProperties.getRag().getDims();
+        // 必须和 ES 索引 dense_vector.dims 一致！之前错读 Rag.dims（默认 768），
+        // 但索引建的时候用的是 Embedding.dims（默认 1024），导致 cosineSimilarity all shards failed。
+        return aiProperties == null || aiProperties.getEmbedding() == null
+                ? 1024 : aiProperties.getEmbedding().getDims();
     }
 
     private double[] normalize(double[] vector) {
