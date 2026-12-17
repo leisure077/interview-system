@@ -64,7 +64,7 @@ package "8 观测面 Observability（横切，本层是我自己加的设计）"
   [/api/cache/stats\nL1 / L2 / 回源计数器\n压测取前后差值算命中率] as O3
   [Sentinel csp.log + Dashboard\n容器内预建 /app/logs/csp\n非 root 用户建不出目录会启动即失败] as O4
   [健康检查\nmysql/redis/es/rabbit 有 compose healthcheck\nbackend 靠 Dockerfile HEALTHCHECK 探未登录接口] as O5
-  [结构化访问日志 + MDC traceId\n一次请求跨组件可串\n<<未落地>>] as O6 #ECEFF1
+  [TraceIdFilter（OncePerRequestFilter）\nHeader 透传或自生成 16 位短 UUID\nMDC.put("traceId") → logback %X{traceId}\nHTTP 入站 / @Async / SSE / MQ 生产消费 / 定时任务\n全链路贯通] as O6
   [Actuator + Micrometer → Prometheus\n/health 交给编排探活，QPS/RT/缓存命中率出指标\n<<未落地>>：pom 里没有 actuator 依赖] as O7 #ECEFF1
   [Grafana 面板 + 告警\n命中率跌破阈值 / DLX 堆积 / 降级率\n<<未落地>>] as O8 #ECEFF1
 }

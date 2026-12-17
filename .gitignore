@@ -195,3 +195,24 @@ mianshiya-next-backend/args.txt
 
 ### AI 助手工作区数据（记忆、会话日志，本地使用不入库）###
 .workbuddy/
+
+### 文档分层：仓库只保留门面三件套 + 架构图，其余为本地工作文档 ###
+docs/*
+!docs/ARCHITECTURE.md
+!docs/BUSINESS.md
+!docs/项目面试准备.md
+!docs/architecture/
+
+### 面试/求职材料（本地使用，不入公开仓库）###
+INTERVIEW_GUIDE.md
+
+### AI IDE 配置与会话数据 ###
+.trae/
+
+### 运行日志 ###
+mianshiya-next-backend/logs/
+
+### 本地导出的配置 / 评测产物 ###
+mianshiya-next-backend/nacos_config_dump.yml
+mianshiya-next-backend/rag_eval_off_emb_bailian.json
+mianshiya-next-frontend/tsconfig.tsbuildinfo
